@@ -13,6 +13,22 @@ import { FAUCET_URL, RPC_URL, SOL_FAUCET_URL, USDC_MINT } from './constants';
 const STORAGE_KEY = 'shotstack-burner-v1';
 export const connection = new Connection(RPC_URL, 'confirmed');
 
+// Retry a flaky public-RPC call on 429/rate-limit with backoff.
+export async function withRpcRetry<T>(fn: () => Promise<T>, attempts = 4): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try { return await fn(); }
+    catch (e) {
+      last = e;
+      const msg = String((e as { message?: string })?.message || e);
+      const retryable = /429|too many|rate.?limit|timeout|blockhash/i.test(msg);
+      if (!retryable && i >= 1) throw e;
+      await new Promise((r) => setTimeout(r, 350 * (i + 1)));
+    }
+  }
+  throw last;
+}
+
 export type Balances = {
   sol: number;
   usdc: number;
@@ -55,7 +71,7 @@ export function userUsdcAta(owner: PublicKey): PublicKey {
 
 export async function getBalances(owner: PublicKey): Promise<Balances> {
   const [lamports, token] = await Promise.all([
-    connection.getBalance(owner, 'confirmed'),
+    withRpcRetry(() => connection.getBalance(owner, 'confirmed')),
     getAccount(connection, userUsdcAta(owner), 'confirmed').catch(() => null),
   ]);
   const usdcRaw = token?.amount ?? 0n;
@@ -135,10 +151,10 @@ export async function sendTx(
   tx.sign(payer, ...(opts.signers ?? []));
   const raw = tx.serialize();
   if (raw.length > 1232) throw new Error(`Transaction is ${raw.length} bytes; Solana's limit is 1232.`);
-  const signature = await connection.sendRawTransaction(raw, {
+  const signature = await withRpcRetry(() => connection.sendRawTransaction(raw, {
     skipPreflight: false,
     preflightCommitment: 'confirmed',
-  });
+  }));
   await waitForConfirmation(signature);
   return signature;
 }

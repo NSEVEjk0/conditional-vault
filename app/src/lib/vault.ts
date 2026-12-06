@@ -15,7 +15,7 @@ import {
   PROTOCOL_DAO,
   USDC_MINT,
 } from './constants';
-import { connection, userUsdcAta } from './wallet';
+import { connection, userUsdcAta, withRpcRetry } from './wallet';
 import type { ShotTemplate } from './shots';
 import { marketByKey } from './markets';
 
@@ -94,11 +94,11 @@ export function parseReservation(address: PublicKey, data: Uint8Array): Reservat
 
 export async function loadVaultSnapshot(authority: PublicKey, ids: number[]): Promise<VaultSnapshot | null> {
   const vaultAddress = vaultPda(authority);
-  const vaultInfo = await connection.getAccountInfo(vaultAddress, 'confirmed');
+  const vaultInfo = await withRpcRetry(() => connection.getAccountInfo(vaultAddress, 'confirmed'));
   if (!vaultInfo || !vaultInfo.owner.equals(PROGRAM_ID)) return null;
   const vault = parseVault(vaultAddress, vaultInfo.data);
   const resAddresses = ids.map((id) => reservationPda(vaultAddress, id));
-  const infos = await connection.getMultipleAccountsInfo([vaultTokenPda(authority), ...resAddresses], 'confirmed');
+  const infos = await withRpcRetry(() => connection.getMultipleAccountsInfo([vaultTokenPda(authority), ...resAddresses], 'confirmed'));
   const vaultTokenInfo = infos[0];
   const reservations: Record<number, ReservationState | null> = {};
   ids.forEach((id, index) => {
