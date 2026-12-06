@@ -26,11 +26,16 @@ export default async function handler(req, res) {
   recent.set(key, now);
   if (recent.size > 2_000) recent.clear();
 
-  try {
-    const result = await requestDemoSol(wallet);
-    return res.status(200).json(result);
-  } catch (error) {
-    console.error('sol-faucet', error?.message || error);
-    return res.status(error?.status || 500).json({ error: error?.message || 'SOL faucet failed' });
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const result = await requestDemoSol(wallet);
+      return res.status(200).json(result);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
   }
+  console.error('sol-faucet', lastError?.message || lastError);
+  return res.status(lastError?.status || 500).json({ error: lastError?.message || 'SOL faucet failed' });
 }

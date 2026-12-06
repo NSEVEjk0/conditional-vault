@@ -72,25 +72,39 @@ export async function ensureFunded(owner: PublicKey): Promise<{ balances: Balanc
   const needsSol = balances.sol < 0.05;
   if (!needsUsdc && !needsSol) return { balances };
 
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const post = async (url: string, network: string) => {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ wallet: owner.toBase58() }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const retry = body.retryAfterSecs ? ` Try again in ${body.retryAfterSecs}s.` : '';
-      throw new Error((body.error || `${network} faucet returned ${res.status}`) + retry);
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ wallet: owner.toBase58() }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          lastErr = new Error(body.error || `${network} faucet returned ${res.status}`);
+          if (res.status === 429 || res.status >= 500) { await sleep(900 * (attempt + 1)); continue; }
+          throw lastErr;
+        }
+        if (body.signature) await waitForConfirmation(body.signature);
+        return body as { signature?: string };
+      } catch (e) {
+        lastErr = e;
+        await sleep(900 * (attempt + 1));
+      }
     }
-    if (body.signature) await waitForConfirmation(body.signature);
-    return body as { signature?: string };
+    throw lastErr instanceof Error ? lastErr : new Error(`${network} faucet unavailable`);
   };
 
-  const [usdcFaucet, solFaucet] = await Promise.all([
+  // Tolerate one faucet failing — the app still boots and retries in the UI.
+  const settled = await Promise.allSettled([
     needsUsdc ? post(FAUCET_URL, 'mUSDC') : Promise.resolve(null),
     needsSol ? post(SOL_FAUCET_URL, 'SOL') : Promise.resolve(null),
   ]);
+  const usdcFaucet = settled[0].status === 'fulfilled' ? settled[0].value : null;
+  const solFaucet = settled[1].status === 'fulfilled' ? settled[1].value : null;
   balances = await getBalances(owner);
   return {
     balances,

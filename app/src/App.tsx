@@ -166,7 +166,7 @@ export default function App() {
         const funded = await ensureFunded(kp.publicKey);
         setBalances(funded.balances);
         if (funded.faucetSignature || funded.solSignature) {
-          log('Demo wallet funded', '1,000 mUSDC + devnet fee SOL are ready.', funded.faucetSignature || funded.solSignature, 'good');
+          log('Demo wallet ready', `${funded.balances.usdc.toFixed(2)} mUSDC · ${funded.balances.sol.toFixed(3)} SOL`, funded.faucetSignature || funded.solSignature, 'good');
         }
         await refreshVault(kp);
         await loadMarkets();
