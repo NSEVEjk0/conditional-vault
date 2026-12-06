@@ -77,24 +77,8 @@ export default function App() {
   const [vault, setVault] = useState<VaultSnapshot | null>(null);
   const [selected, setSelected] = useState<number[]>(SHOT_IDS);
   const [amount, setAmount] = useState(DEFAULT_AMOUNT);
-  const [stats, setStats] = useState<{ vaults: number; reservations: number; settled: number; armed: number; maxEpoch: number; accounts: number; live: boolean } | null>(null);
 
   const [busy, setBusy] = useState<string | null>('Booting demo wallet');
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const r = await fetch('/api/stats');
-        if (!r.ok) return;
-        const d = await r.json();
-        if (alive) setStats(d);
-      } catch { /* stats are decorative */ }
-    };
-    void load();
-    const t = setInterval(load, 20000);
-    return () => { alive = false; clearInterval(t); };
-  }, [busy]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -238,7 +222,7 @@ export default function App() {
 
   async function handleFund() {
     if (!keypair || !balances) return;
-    if (amount <= 0) return notify('Enter a bankroll amount', 'warn');
+    if (amount <= 0) return notify('Enter a deposit amount', 'warn');
     if (balances.usdcRaw < BigInt(Math.round(amount * 1_000_000))) {
       return notify('Not enough mUSDC. Use the faucet button below.', 'warn');
     }
@@ -248,8 +232,8 @@ export default function App() {
       if (!vaultState) ixs.push(initializeIx(keypair.publicKey));
       ixs.push(depositIx(keypair.publicKey, BigInt(Math.round(amount * 1_000_000))));
       const sig = await sendTx(keypair, ixs, { computeUnits: 500_000 });
-      log(vaultState ? 'Vault topped up' : 'Vault created', vaultState ? `${usd(amount)} added to your single bankroll.` : `${usd(amount)} deposited into the new vault.`, sig, 'good');
-      notify(`${usd(amount)} bankroll is live`, 'good');
+      log(vaultState ? 'Vault topped up' : 'Vault created', vaultState ? `${usd(amount)} added to your single collateral.` : `${usd(amount)} deposited into the new vault.`, sig, 'good');
+      notify(`${usd(amount)} deposit is live`, 'good');
       await Promise.all([refreshVault(keypair), refreshBalances(keypair)]);
     } catch (e: any) {
       notify(cleanError(e), 'warn');
@@ -516,11 +500,11 @@ export default function App() {
         <section className="hero">
           <div className="hero-copy">
             <span className="eyebrow hero-eyebrow"><span className="live-dot" /> SOLANA PERPS · PREDICTION MARKETS</span>
-            <h1>One bankroll.<br /><em>Ten shots.</em><br />One winner.</h1>
+            <h1>One deposit.<br /><em>Ten shots.</em><br />One winner.</h1>
             <p className="hero-lede">
-              Put <b>$500.00</b> behind ten conditional perp limits and pm-AMM positions.
-              The first trigger settles against the bankroll and invalidates every rival
-              reservation in the same transaction. No overspend. No operator. No split collateral.
+              One deposit backs ten conditional perp limits and pm-AMM positions at once.
+              The first to trigger settles against the collateral and invalidates every rival
+              order in the same transaction. No operator. No split collateral.
             </p>
             <div className="hero-proof">
               <div><span>Capital required</span><b>{usd(shotAmount || amount, 2)}</b></div>
@@ -531,7 +515,7 @@ export default function App() {
 
           <aside className="bankroll-card">
             <div className="card-topline">
-              <span className="eyebrow">Bankroll account</span>
+              <span className="eyebrow">Collateral account</span>
               <span className="account-mode"><i /> NON-CUSTODIAL</span>
             </div>
             <div className="balance-display">
@@ -543,7 +527,7 @@ export default function App() {
               {bankroll > 0
                 ? 'One deposit. Every selected shot reserves the full amount conditionally.'
                 : vaultState
-                  ? 'The bankroll was deployed. Reclaim dead tickets, then deposit again.'
+                  ? 'The collateral was deployed. Reclaim dead tickets, then deposit again.'
                   : 'Create your non-custodial vault to start stacking shots.'}
             </p>
             <div className="amount-row">
@@ -574,13 +558,6 @@ export default function App() {
           </aside>
         </section>
 
-        <section className="stats-band" aria-label="Live protocol stats">
-          <div className="stat"><span>Vaults</span><b>{stats ? stats.vaults : '—'}</b></div>
-          <div className="stat"><span>Shots armed</span><b>{stats ? stats.reservations : '—'}</b></div>
-          <div className="stat"><span>Accounts</span><b>{stats ? stats.accounts : '—'}</b></div>
-          <div className="stat"><span>Latest epoch</span><b>{stats ? stats.maxEpoch : '—'}</b></div>
-          <div className="stat stat-live"><span className={`dot ${stats && stats.live ? 'live' : ''}`} />{stats && stats.live ? 'Live on devnet' : 'Reading chain'}</div>
-        </section>
 
         <section className="meter-section" aria-label="Winner-take-all execution visualizer">
           <div className="meter-head">
@@ -608,7 +585,7 @@ export default function App() {
             })}
           </div>
           <div className="meter-foot">
-            <span>One bankroll. Ten conditional reservations. One epoch can settle.</span>
+            <span>One deposit. Ten conditional orders. One epoch can settle.</span>
             {staleShots.length > 0 && (
               <button className="reclaim-button" onClick={handleReclaim} disabled={!!busy}>
                 Reclaim rent · {staleShots.length} tickets
@@ -621,7 +598,7 @@ export default function App() {
           <div className="section-head">
             <div>
               <span className="eyebrow">SHOT DECK</span>
-              <h2>Choose the outcomes. Stack the bankroll.</h2>
+              <h2>Choose the outcomes. Stack the collateral.</h2>
             </div>
             <div className="section-side">{selected.length} / {SHOT_COUNT} selected</div>
           </div>
@@ -661,7 +638,7 @@ export default function App() {
             <div className="arm-copy">
               <span className="eyebrow">READY TO ARM</span>
               <strong>{selected.length} shots × {usd(shotAmount || amount, 2)} conditionally reserved</strong>
-              <small>One Solana transaction. One signature. Every reservation is epoch-locked to this bankroll.</small>
+              <small>One Solana transaction. One signature. Every reservation is epoch-locked to this collateral.</small>
             </div>
             <div className="arm-actions">
               {vaultState && bankroll === 0 && staleShots.length > 0 && (
@@ -710,7 +687,7 @@ export default function App() {
             <h2>Capital that waits for any winner.</h2>
             <ol>
               <li><b>01 · Deposit once.</b><span>mUSDC sits in a non-custodial vault owned by your wallet.</span></li>
-              <li><b>02 · Reserve every shot.</b><span>Ten PDAs claim the same bankroll, stamped with one epoch.</span></li>
+              <li><b>02 · Reserve every shot.</b><span>Ten PDAs claim the same collateral, stamped with one epoch.</span></li>
               <li><b>03 · First trigger wins.</b><span>The vault bumps its epoch; every rival reservation becomes permanently stale.</span></li>
               <li><b>04 · Reclaim rent.</b><span>Close the dead tickets and recover their SOL rent.</span></li>
             </ol>
@@ -736,7 +713,7 @@ export default function App() {
               <span className="position-us">ShotStack</span>
             </div>
             {[
-              ['Capital', 'Split per position — $500 buys one bet', 'One bankroll — $500 backstops ten conditional shots'],
+              ['Capital', 'Split per position — $500 buys one bet', 'One deposit — $500 backstops ten conditional shots'],
               ['Execution', 'Manual, one market at a time', 'Epoch-locked: first trigger settles, the rest vanish'],
               ['Integration', 'Closed UI — click and hope', 'Open Anchor program; any keeper or vault can compose'],
               ['Settlement', 'Routed by the app', 'Atomic PDA-signed pm-AMM CPI in one instruction'],
@@ -760,7 +737,7 @@ export default function App() {
           </div>
           <div className="why-grid">
             <article><span className="why-num">01</span><b>Outcome-token AMM</b><p>pm-AMM prices YES/NO shares on a continuous curve, so a reservation can buy real prediction exposure the instant its trigger hits — no order book, no counterparty to find.</p></article>
-            <article><span className="why-num">02</span><b>One bankroll, many events</b><p>Because settlement is a single PDA-signed swap, one deposit can express ten independent event bets at once without splitting collateral.</p></article>
+            <article><span className="why-num">02</span><b>One deposit, many events</b><p>Because settlement is a single PDA-signed swap, one deposit can express ten independent event bets at once without splitting collateral.</p></article>
             <article><span className="why-num">03</span><b>Atomic by construction</b><p>The vault settles straight through the live PREDICT pm-AMM program, receives outcome tokens, and forwards them to the owner in the same instruction.</p></article>
           </div>
         </section>
