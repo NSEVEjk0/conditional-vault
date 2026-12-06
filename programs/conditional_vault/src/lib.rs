@@ -130,6 +130,7 @@ pub mod conditional_vault {
     }
 }
 
+
 #[derive(Accounts)]
 pub struct Initialize<'info> {
     #[account(mut)]
