@@ -2391,3 +2391,7 @@ body {
 /* Accessible muted label contrast on near-black */
 :root { --muted-dim: #8b8b98; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+
+.hero-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
+.hero-actions .primary-button { min-height:46px; padding:0 20px; }
+.hero-actions .ghost-button { min-height:46px; padding:0 18px; display:inline-flex; align-items:center; }
