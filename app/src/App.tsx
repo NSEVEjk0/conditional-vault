@@ -77,7 +77,24 @@ export default function App() {
   const [vault, setVault] = useState<VaultSnapshot | null>(null);
   const [selected, setSelected] = useState<number[]>(SHOT_IDS);
   const [amount, setAmount] = useState(DEFAULT_AMOUNT);
+  const [stats, setStats] = useState<{ vaults: number; reservations: number; settled: number; armed: number; maxEpoch: number; live: boolean } | null>(null);
+
   const [busy, setBusy] = useState<string | null>('Booting demo wallet');
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/stats');
+        if (!r.ok) return;
+        const d = await r.json();
+        if (alive) setStats(d);
+      } catch { /* stats are decorative */ }
+    };
+    void load();
+    const t = setInterval(load, 20000);
+    return () => { alive = false; clearInterval(t); };
+  }, [busy]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -555,6 +572,14 @@ export default function App() {
               <span>{usdcBalance.toFixed(2)} mUSDC available</span>
             </div>
           </aside>
+        </section>
+
+        <section className="stats-band" aria-label="Live protocol stats">
+          <div className="stat"><span>Vaults</span><b>{stats ? stats.vaults : '—'}</b></div>
+          <div className="stat"><span>Shots armed</span><b>{stats ? stats.reservations : '—'}</b></div>
+          <div className="stat"><span>Settled</span><b>{stats ? stats.settled : '—'}</b></div>
+          <div className="stat"><span>Latest epoch</span><b>{stats ? stats.maxEpoch : '—'}</b></div>
+          <div className="stat stat-live"><span className={`dot ${stats && stats.live ? 'live' : ''}`} />{stats && stats.live ? 'Live on devnet' : 'Reading chain'}</div>
         </section>
 
         <section className="meter-section" aria-label="Winner-take-all execution visualizer">
