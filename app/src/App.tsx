@@ -750,6 +750,7 @@ export default function App() {
               <li><b>03 · First trigger wins.</b><span>The vault bumps its epoch; every rival reservation becomes permanently stale.</span></li>
               <li><b>04 · Reclaim rent.</b><span>Close the dead tickets and recover their SOL rent.</span></li>
             </ol>
+            <p className="how-note">Prediction shots execute a real pm-AMM swap; perp-limit shots settle by conditional collateral release — the same atomic epoch guard protects both.</p>
             <div className="tech-row">
               <span>Anchor 0.29</span><span>pm-AMM CPI</span><span>SPL token</span><span>Devnet</span>
             </div>
