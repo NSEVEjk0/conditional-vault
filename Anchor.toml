@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-conditional_vault = "4XX1hG3PH9MpbjArJkqTeha1RDznqDU6p6sXzztswQSH"
+conditional_vault = "4JkzLxhmxA4xXYyZsY4e5Xe2A4B9BuFfw1n5jVnjzRGM"
 
 [provider]
 cluster = "devnet"
