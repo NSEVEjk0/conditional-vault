@@ -8,6 +8,16 @@ export default defineConfig({
     nodePolyfills({ globals: { Buffer: true, global: true, process: true } }),
   ],
   server: { port: 4173 },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          solana: ['@solana/web3.js', '@solana/spl-token'],
+        },
+      },
+    },
+  },
   preview: {
     port: 4173,
     proxy: { '/api': 'http://127.0.0.1:4174' },
