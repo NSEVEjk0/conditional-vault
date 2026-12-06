@@ -695,6 +695,36 @@ export default function App() {
           </div>
         </section>
 
+
+        <section className="section position-section" aria-label="Why ShotStack is infrastructure">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">A PRIMITIVE, NOT ANOTHER TERMINAL</span>
+              <h2>Everyone else wraps pm-AMM. We raised the floor under it.</h2>
+            </div>
+            <div className="section-side">Meta-layer · Open program</div>
+          </div>
+          <div className="position-table">
+            <div className="position-row position-head">
+              <span />
+              <span>Typical pm-AMM frontend</span>
+              <span className="position-us">ShotStack</span>
+            </div>
+            {[
+              ['Capital', 'Split per position — $500 buys one bet', 'One bankroll — $500 backstops ten conditional shots'],
+              ['Execution', 'Manual, one market at a time', 'Epoch-locked: first trigger settles, the rest vanish'],
+              ['Integration', 'Closed UI — click and hope', 'Open Anchor program; any keeper or vault can compose'],
+              ['Settlement', 'Routed by the app', 'Atomic PDA-signed pm-AMM CPI in one instruction'],
+            ].map((r) => (
+              <div className="position-row" key={r[0]}>
+                <span className="position-key">{r[0]}</span>
+                <span className="position-them">{r[1]}</span>
+                <span className="position-us">{r[2]}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="section why-section" aria-label="Why pm-AMM">
           <div className="section-head">
             <div>
