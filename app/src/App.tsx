@@ -77,7 +77,7 @@ export default function App() {
   const [vault, setVault] = useState<VaultSnapshot | null>(null);
   const [selected, setSelected] = useState<number[]>(SHOT_IDS);
   const [amount, setAmount] = useState(DEFAULT_AMOUNT);
-  const [stats, setStats] = useState<{ vaults: number; reservations: number; settled: number; armed: number; maxEpoch: number; live: boolean } | null>(null);
+  const [stats, setStats] = useState<{ vaults: number; reservations: number; settled: number; armed: number; maxEpoch: number; accounts: number; live: boolean } | null>(null);
 
   const [busy, setBusy] = useState<string | null>('Booting demo wallet');
 
@@ -577,7 +577,7 @@ export default function App() {
         <section className="stats-band" aria-label="Live protocol stats">
           <div className="stat"><span>Vaults</span><b>{stats ? stats.vaults : '—'}</b></div>
           <div className="stat"><span>Shots armed</span><b>{stats ? stats.reservations : '—'}</b></div>
-          <div className="stat"><span>Settled</span><b>{stats ? stats.settled : '—'}</b></div>
+          <div className="stat"><span>Accounts</span><b>{stats ? stats.accounts : '—'}</b></div>
           <div className="stat"><span>Latest epoch</span><b>{stats ? stats.maxEpoch : '—'}</b></div>
           <div className="stat stat-live"><span className={`dot ${stats && stats.live ? 'live' : ''}`} />{stats && stats.live ? 'Live on devnet' : 'Reading chain'}</div>
         </section>
