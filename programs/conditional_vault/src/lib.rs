@@ -1,7 +1,21 @@
 use anchor_lang::prelude::*;
+use anchor_lang::Discriminator;
+use anchor_lang::solana_program::{
+    instruction::{AccountMeta, Instruction},
+    program::invoke_signed,
+    system_instruction,
+    system_program,
+};
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
 declare_id!("FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS");
+
+/// PREDICT pm-AMM on Solana devnet/mainnet.
+pub const PM_AMM_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
+    230, 11, 216, 166, 97, 199, 123, 207, 167, 171, 211, 156, 233, 61, 237, 53, 57, 36, 9, 216,
+    222, 103, 112, 255, 94, 34, 20, 176, 230, 154, 132, 194,
+]);
+const PM_AMM_SWAP_DISCRIMINATOR: [u8; 8] = [248, 198, 158, 145, 225, 117, 135, 200];
 
 /// One vault per authority. A single deposit backs many conditional reservations;
 /// `epoch` is bumped by the first `settle` to win, which invalidates every other
@@ -26,13 +40,27 @@ pub struct Reservation {
     pub res_id: u64,
     pub epoch: u64,
     pub amount: u64,
-    /// 0 = pm-AMM outcome, 1 = perp limit.
-    pub market: u8,
-    /// Price that must be reached for this shot to be settle-able.
+    /// 0 = pm-AMM prediction, 1 = perp limit release.
+    pub venue: u8,
+    /// 0 = NO, 1 = YES (pm-AMM only).
+    pub side: u8,
+    /// Price/probability threshold. Predictions use bps (0..=10_000).
     pub trigger_price: u64,
+    /// pm-AMM market PDA for prediction shots; default for perp shots.
+    pub target_market: Pubkey,
     /// 0 = open, 1 = settled.
     pub status: u8,
     pub bump: u8,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct ReservationParams {
+    pub res_id: u64,
+    pub amount: u64,
+    pub venue: u8,
+    pub side: u8,
+    pub trigger_price: u64,
+    pub target_market: Pubkey,
 }
 
 #[program]
@@ -50,7 +78,7 @@ pub mod conditional_vault {
         Ok(())
     }
 
-    /// Fund the vault with `amount` of USDC (owner = user).
+    /// Fund the vault with `amount` of mUSDC (owner = user).
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         require!(amount > 0, ErrorCode::ZeroAmount);
         let cpi = CpiContext::new(
@@ -66,9 +94,22 @@ pub mod conditional_vault {
 
     /// Reserve `amount` for one conditional shot. `res_id` is a per-vault counter.
     /// Live only while the vault epoch is unchanged.
-    pub fn reserve(ctx: Context<Reserve>, res_id: u64, amount: u64, market: u8, trigger_price: u64) -> Result<()> {
+    pub fn reserve(
+        ctx: Context<Reserve>,
+        res_id: u64,
+        amount: u64,
+        venue: u8,
+        side: u8,
+        trigger_price: u64,
+        target_market: Pubkey,
+    ) -> Result<()> {
         require!(amount > 0, ErrorCode::ZeroAmount);
-        require!(market <= 1, ErrorCode::BadMarket);
+        require!(venue <= 1, ErrorCode::BadVenue);
+        require!(side <= 1, ErrorCode::BadSide);
+        if venue == 0 {
+            require!(target_market != Pubkey::default(), ErrorCode::BadMarket);
+        }
+
         let v = &ctx.accounts.vault;
         require!(ctx.accounts.owner.key() == v.authority, ErrorCode::NotAuthority);
         let r = &mut ctx.accounts.reservation;
@@ -77,25 +118,98 @@ pub mod conditional_vault {
         r.res_id = res_id;
         r.epoch = v.epoch;
         r.amount = amount;
-        r.market = market;
+        r.venue = venue;
+        r.side = side;
         r.trigger_price = trigger_price;
+        r.target_market = target_market;
         r.status = 0;
         r.bump = ctx.bumps.reservation;
         Ok(())
     }
 
-    /// Permissionless: anyone settles a shot once its trigger is met. The first
-    /// settle bumps `vault.epoch`, atomically invalidating every other open shot
-    /// (their `epoch` no longer matches). Two settles in the same slot: the
-    /// second fails with `InvalidEpoch` because Solana serializes the vault write.
+    /// Arm up to 10 reservations in one signed transaction. The frontend uses
+    /// this for the "one signature, ten shots" flow.
+    pub fn batch_reserve<'info>(
+        ctx: Context<'_, '_, '_, 'info, BatchReserve<'info>>,
+        shots: Vec<ReservationParams>,
+    ) -> Result<()> {
+        require!(!shots.is_empty() && shots.len() <= 10, ErrorCode::BadBatch);
+        let v = &ctx.accounts.vault;
+        let vault_key = v.key();
+        require!(ctx.accounts.owner.key() == v.authority, ErrorCode::NotAuthority);
+
+        let rent = Rent::get()?;
+        let space = 8 + Reservation::INIT_SPACE;
+        let lamports = rent.minimum_balance(space);
+        let owner = ctx.accounts.owner.to_account_info();
+        let system_program = ctx.accounts.system_program.to_account_info();
+
+        for (index, shot) in shots.iter().enumerate() {
+            require!(shot.amount > 0, ErrorCode::ZeroAmount);
+            require!(shot.venue <= 1, ErrorCode::BadVenue);
+            require!(shot.side <= 1, ErrorCode::BadSide);
+            if shot.venue == 0 {
+                require!(shot.target_market != Pubkey::default(), ErrorCode::BadMarket);
+            }
+
+            let account = ctx
+                .remaining_accounts
+                .get(index)
+                .ok_or(ErrorCode::BadBatch)?
+                .to_account_info();
+            let res_id_bytes = shot.res_id.to_le_bytes();
+            let (expected, bump) = Pubkey::find_program_address(
+                &[b"res", vault_key.as_ref(), res_id_bytes.as_ref()],
+                ctx.program_id,
+            );
+            require_keys_eq!(account.key(), expected, ErrorCode::WrongReservation);
+            require!(account.data_is_empty(), ErrorCode::ReservationExists);
+
+            let create_ix = system_instruction::create_account(
+                &owner.key(),
+                &account.key(),
+                lamports,
+                space as u64,
+                ctx.program_id,
+            );
+            let seeds = [b"res".as_ref(), vault_key.as_ref(), res_id_bytes.as_ref(), &[bump]];
+            invoke_signed(
+                &create_ix,
+                &[owner.clone(), account.clone(), system_program.clone()],
+                &[&seeds],
+            )?;
+
+            let reservation = Reservation {
+                vault: vault_key,
+                owner: owner.key(),
+                res_id: shot.res_id,
+                epoch: v.epoch,
+                amount: shot.amount,
+                venue: shot.venue,
+                side: shot.side,
+                trigger_price: shot.trigger_price,
+                target_market: shot.target_market,
+                status: 0,
+                bump,
+            };
+            let mut data = account.try_borrow_mut_data()?;
+            data[..8].copy_from_slice(&Reservation::DISCRIMINATOR);
+            reservation.serialize(&mut &mut data[8..])?;
+        }
+        Ok(())
+    }
+
+    /// Permissionless settlement for a perp-limit shot. The reserved mUSDC is
+    /// released to the owner's wallet at the trigger. The first settle bumps
+    /// `vault.epoch`, atomically invalidating every other open shot.
     pub fn settle(ctx: Context<Settle>, price: u64) -> Result<()> {
         let v = &mut ctx.accounts.vault;
         let r = &ctx.accounts.reservation;
         require!(r.status == 0, ErrorCode::AlreadySettled);
         require!(r.epoch == v.epoch, ErrorCode::InvalidEpoch);
+        require!(r.venue == 1, ErrorCode::WrongVenue);
         require!(price >= r.trigger_price, ErrorCode::TriggerNotMet);
 
-        // Release the reserved USDC to the winning market's token account.
         let vault_seeds = &[b"vault".as_ref(), v.authority.as_ref(), &[v.bump]];
         let signer = &[&vault_seeds[..]];
         let cpi = CpiContext::new_with_signer(
@@ -109,33 +223,180 @@ pub mod conditional_vault {
         );
         token::transfer(cpi, r.amount)?;
 
+        let (res_id, amount, venue, side) = (r.res_id, r.amount, r.venue, r.side);
         v.epoch += 1;
         ctx.accounts.reservation.status = 1;
+        emit!(ShotSettled {
+            res_id,
+            amount,
+            venue,
+            side,
+            epoch: v.epoch,
+        });
         Ok(())
     }
 
-    /// Reclaim rent: close stale shots (epoch < vault.epoch) and return lamports
+    /// Permissionless settlement for a pm-AMM prediction shot. The vault PDA
+    /// signs a real `swap(usdcToYes|usdcToNo)` CPI, then forwards the received
+    /// outcome tokens to the reservation owner. CPI failure reverts the epoch
+    /// bump, so the vault cannot be double-spent.
+    pub fn settle_predict(ctx: Context<SettlePredict>, price: u64, min_output: u64) -> Result<()> {
+        let (authority, bump, res_id, amount, side) = {
+            let v = &ctx.accounts.vault;
+            let r = &ctx.accounts.reservation;
+            require!(r.status == 0, ErrorCode::AlreadySettled);
+            require!(r.epoch == v.epoch, ErrorCode::InvalidEpoch);
+            require!(r.venue == 0, ErrorCode::WrongVenue);
+            require!(price >= r.trigger_price, ErrorCode::TriggerNotMet);
+            (v.authority, v.bump, r.res_id, r.amount, r.side)
+        };
+        require_keys_eq!(ctx.accounts.pm_amm_program.key(), PM_AMM_PROGRAM_ID, ErrorCode::WrongPmAmmProgram);
+        require_keys_eq!(
+            ctx.accounts.pm_amm_market.key(),
+            ctx.accounts.reservation.target_market,
+            ErrorCode::WrongMarket
+        );
+        require_keys_eq!(
+            ctx.accounts.collateral_mint.key(),
+            ctx.accounts.vault.usdc_mint,
+            ErrorCode::WrongMint
+        );
+
+        let before_yes = ctx.accounts.vault_yes.amount;
+        let before_no = ctx.accounts.vault_no.amount;
+
+        let mut data = Vec::with_capacity(25);
+        data.extend_from_slice(&PM_AMM_SWAP_DISCRIMINATOR);
+        // pm-AMM SwapDirection: 0 = UsdcToYes, 1 = UsdcToNo.
+        data.push(if side == 1 { 0 } else { 1 });
+        data.extend_from_slice(&amount.to_le_bytes());
+        data.extend_from_slice(&min_output.to_le_bytes());
+
+        let ix = Instruction {
+            program_id: PM_AMM_PROGRAM_ID,
+            accounts: vec![
+                AccountMeta::new(ctx.accounts.vault.key(), true),
+                AccountMeta::new(ctx.accounts.pm_amm_market.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.collateral_mint.key(), false),
+                AccountMeta::new(ctx.accounts.yes_mint.key(), false),
+                AccountMeta::new(ctx.accounts.no_mint.key(), false),
+                AccountMeta::new(ctx.accounts.pm_amm_vault.key(), false),
+                AccountMeta::new(ctx.accounts.vault_token.key(), false),
+                AccountMeta::new(ctx.accounts.vault_yes.key(), false),
+                AccountMeta::new(ctx.accounts.vault_no.key(), false),
+                AccountMeta::new(ctx.accounts.dao_usdc.key(), false),
+                AccountMeta::new(ctx.accounts.creator_usdc.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.token_program.key(), false),
+            ],
+            data,
+        };
+
+        let vault_seeds = &[b"vault".as_ref(), authority.as_ref(), &[bump]];
+        let signer = &[&vault_seeds[..]];
+        invoke_signed(
+            &ix,
+            &[
+                ctx.accounts.vault.to_account_info(),
+                ctx.accounts.pm_amm_market.to_account_info(),
+                ctx.accounts.collateral_mint.to_account_info(),
+                ctx.accounts.yes_mint.to_account_info(),
+                ctx.accounts.no_mint.to_account_info(),
+                ctx.accounts.pm_amm_vault.to_account_info(),
+                ctx.accounts.vault_token.to_account_info(),
+                ctx.accounts.vault_yes.to_account_info(),
+                ctx.accounts.vault_no.to_account_info(),
+                ctx.accounts.dao_usdc.to_account_info(),
+                ctx.accounts.creator_usdc.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                ctx.accounts.pm_amm_program.to_account_info(),
+            ],
+            signer,
+        )?;
+
+        ctx.accounts.vault_yes.reload()?;
+        ctx.accounts.vault_no.reload()?;
+        let out_yes = ctx.accounts.vault_yes.amount.saturating_sub(before_yes);
+        let out_no = ctx.accounts.vault_no.amount.saturating_sub(before_no);
+
+        if out_yes > 0 {
+            let transfer_ix = CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.vault_yes.to_account_info(),
+                    to: ctx.accounts.owner_yes.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                },
+                signer,
+            );
+            token::transfer(transfer_ix, out_yes)?;
+        }
+        if out_no > 0 {
+            let transfer_ix = CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.vault_no.to_account_info(),
+                    to: ctx.accounts.owner_no.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                },
+                signer,
+            );
+            token::transfer(transfer_ix, out_no)?;
+        }
+
+        let v = &mut ctx.accounts.vault;
+        v.epoch += 1;
+        ctx.accounts.reservation.status = 1;
+        emit!(ShotSettled {
+            res_id,
+            amount,
+            venue: 0,
+            side,
+            epoch: v.epoch,
+        });
+        Ok(())
+    }
+
+    /// Close stale reservations (epoch < vault.epoch) and return their lamports
     /// to the owner. Pass the stale reservation accounts as remaining accounts.
     pub fn reclaim_rent<'a, 'b, 'c, 'info>(ctx: Context<'a, 'b, 'c, 'info, Reclaim<'info>>) -> Result<()> {
         let v = &ctx.accounts.vault;
         let program_id = ctx.program_id;
-        let owner = ctx.accounts.owner.key();
+        let owner_key = ctx.accounts.owner.key();
         let mut reclaimed = 0u64;
+
         for acc in ctx.remaining_accounts.iter() {
-            if acc.owner != program_id {
+            if acc.owner != program_id || !acc.is_writable {
                 continue;
             }
-            let mut data: &[u8] = &acc.data.borrow();
-            let r = Reservation::try_deserialize(&mut data)?;
-            if r.epoch < v.epoch && r.owner == owner {
-                reclaimed += 1;
+            let r = {
+                let data = acc.try_borrow_data()?;
+                Reservation::try_deserialize(&mut &data[..])?
+            };
+            if r.epoch >= v.epoch || r.owner != owner_key {
+                continue;
             }
+
+            let destination = ctx.accounts.owner.to_account_info();
+            let lamports = acc.lamports();
+            **destination.lamports.borrow_mut() = destination
+                .lamports()
+                .checked_add(lamports)
+                .ok_or(ErrorCode::RentOverflow)?;
+            **acc.lamports.borrow_mut() = 0;
+
+            {
+                let mut data = acc.try_borrow_mut_data()?;
+                data.fill(0);
+            }
+            acc.realloc(0, false)?;
+            acc.assign(&system_program::ID);
+            reclaimed += 1;
         }
+
         emit!(RentReclaimed { count: reclaimed });
         Ok(())
     }
 }
-
 
 #[derive(Accounts)]
 pub struct Initialize<'info> {
@@ -182,17 +443,60 @@ pub struct Reserve<'info> {
 }
 
 #[derive(Accounts)]
+pub struct BatchReserve<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds = [b"vault", owner.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, Vault>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
 pub struct Settle<'info> {
     #[account(mut, seeds = [b"vault", vault.authority.as_ref()], bump = vault.bump)]
     pub vault: Account<'info, Vault>,
     #[account(mut, seeds = [b"res", vault.key().as_ref(), &reservation.res_id.to_le_bytes()], bump = reservation.bump, has_one = vault)]
     pub reservation: Account<'info, Reservation>,
-    #[account(mut)]
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
     pub vault_token: Account<'info, TokenAccount>,
-    /// Destination token account for the winning market.
-    #[account(mut)]
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = reservation.owner)]
     pub destination_token: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct SettlePredict<'info> {
+    #[account(mut, seeds = [b"vault", vault.authority.as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, Vault>,
+    #[account(mut, seeds = [b"res", vault.key().as_ref(), &reservation.res_id.to_le_bytes()], bump = reservation.bump, has_one = vault)]
+    pub reservation: Account<'info, Reservation>,
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
+    pub vault_token: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = yes_mint, token::authority = vault)]
+    pub vault_yes: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = no_mint, token::authority = vault)]
+    pub vault_no: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = yes_mint, token::authority = reservation.owner)]
+    pub owner_yes: Account<'info, TokenAccount>,
+    #[account(mut, token::mint = no_mint, token::authority = reservation.owner)]
+    pub owner_no: Account<'info, TokenAccount>,
+    #[account(mut, address = reservation.target_market)]
+    pub pm_amm_market: AccountInfo<'info>,
+    #[account(address = vault.usdc_mint)]
+    pub collateral_mint: AccountInfo<'info>,
+    #[account(mut)]
+    pub yes_mint: AccountInfo<'info>,
+    #[account(mut)]
+    pub no_mint: AccountInfo<'info>,
+    #[account(mut)]
+    pub pm_amm_vault: AccountInfo<'info>,
+    #[account(mut)]
+    pub dao_usdc: AccountInfo<'info>,
+    #[account(mut)]
+    pub creator_usdc: AccountInfo<'info>,
+    pub token_program: Program<'info, Token>,
+    #[account(address = PM_AMM_PROGRAM_ID)]
+    pub pm_amm_program: AccountInfo<'info>,
 }
 
 #[derive(Accounts)]
@@ -207,11 +511,22 @@ pub struct Reclaim<'info> {
 pub struct Deposit<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
-    #[account(mut)]
+    #[account(seeds = [b"vault", authority.key().as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, Vault>,
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = authority)]
     pub user_token: Account<'info, TokenAccount>,
-    #[account(mut)]
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
     pub vault_token: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
+}
+
+#[event]
+pub struct ShotSettled {
+    pub res_id: u64,
+    pub amount: u64,
+    pub venue: u8,
+    pub side: u8,
+    pub epoch: u64,
 }
 
 #[event]
@@ -223,7 +538,11 @@ pub struct RentReclaimed {
 pub enum ErrorCode {
     #[msg("amount must be positive")]
     ZeroAmount,
-    #[msg("market must be 0 or 1")]
+    #[msg("venue must be 0 (pm-AMM) or 1 (perp)")]
+    BadVenue,
+    #[msg("side must be 0 (NO) or 1 (YES)")]
+    BadSide,
+    #[msg("target market is required for pm-AMM shots")]
     BadMarket,
     #[msg("only the vault authority may reserve")]
     NotAuthority,
@@ -233,4 +552,20 @@ pub enum ErrorCode {
     InvalidEpoch,
     #[msg("trigger price not met")]
     TriggerNotMet,
+    #[msg("wrong venue for this settlement path")]
+    WrongVenue,
+    #[msg("wrong pm-AMM program")]
+    WrongPmAmmProgram,
+    #[msg("reservation market mismatch")]
+    WrongMarket,
+    #[msg("collateral mint mismatch")]
+    WrongMint,
+    #[msg("rent arithmetic overflow")]
+    RentOverflow,
+    #[msg("batch must contain 1..=10 reservations")]
+    BadBatch,
+    #[msg("reservation PDA does not match the requested shot")]
+    WrongReservation,
+    #[msg("reservation already exists")]
+    ReservationExists,
 }

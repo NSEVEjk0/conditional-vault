@@ -1,0 +1,40 @@
+{
+  "name": "shotstack",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "faucet": "node scripts/sol-faucet-server.mjs",
+    "markets": "node scripts/create-markets.cjs",
+    "markets:deep": "node scripts/create-deep-markets.cjs",
+    "test:devnet:batch": "node scripts/batch-10-devnet.cjs",
+    "test:devnet:e2e": "node scripts/e2e-devnet.cjs",
+    "test:browser": "node scripts/browser-e2e.cjs"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.0.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@pm-amm/sdk": "0.2.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.4",
+    "bs58": "^6.0.0",
+    "buffer": "^6.0.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "vite-plugin-node-polyfills": "^0.28.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

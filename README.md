@@ -1,51 +1,222 @@
-# Conditional Vault — "One Bankroll, Ten Shots"
+# ShotStack
 
-A non-custodial Solana (Anchor) vault that lets **one deposit back many conditional
-reservations** across independent markets (pm-AMM outcomes + perp limits). The first
-shot to trigger **atomically claims the deposit and invalidates the rest in the same
-slot** — strict mutual exclusion, no overspend, zero solvency risk.
+### One bankroll. Ten conditional shots. Exactly one winner.
 
-Built for the **Solana Perps & Prediction Markets Hackathon** (deadline Dec 8, 2026).
+ShotStack is a non-custodial conditional-capital vault for **Solana perps and prediction markets**. One mUSDC deposit can back up to ten independent perp-limit or pm-AMM prediction reservations. The first shot to trigger settles against the shared bankroll and advances the vault epoch, permanently invalidating every competing reservation in the same transaction.
 
-## The core invariant
-- A single `Vault` (PDA per authority) holds the deposited USDC.
-- `reserve()` opens a `Reservation` PDA stamped with `vault.epoch`.
-- `settle()` is **permissionless**: once the trigger is met it releases the USDC to the
-  winning market and does `vault.epoch += 1`. Every other open reservation now has a
-  stale epoch and can never settle.
-- **Same-slot race:** two `settle()` txs in one slot both write the vault; Solana
-  serializes them, the first bumps the epoch, the second fails `InvalidEpoch`. Exactly
-  one winner. This is the credibility test (see `tests/`).
+The user signs once. There is no operator, no split collateral, and no race that can spend the bankroll twice.
 
-## Program surface (`programs/conditional_vault/src/lib.rs`)
-- `initialize` — create the singleton vault + vault token account.
-- `deposit(amount)` — fund the vault (owner = user).
-- `reserve(res_id, amount, market, trigger_price)` — open one shot (client batches N of
-  these into a single transaction so the user signs once).
-- `settle(price)` — permissionless; epoch-guarded atomic release + `epoch += 1`.
-- `reclaim_rent()` — close stale shots and return SOL rent to the owner.
+**Live devnet app:** https://shotstack-five.vercel.app  
+**Public repo:** https://github.com/NSEVEjk0/conditional-vault  
+**Program:** `FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS`  
+**Network:** Solana devnet  
+**Hackathon:** Solana Perps and Prediction Markets Hackathon
 
-## Build & test (needs Solana CLI + Anchor; not installable on this box)
-```sh
-# one-time toolchain
-sh -c "$(curl --proto '=https' --tlsv1.2 -sSfL https://release.solana.com/stable/install | sh)"
-cargo install --git https://github.com/coral-xyz/anchor avm --locked
-avm install 0.30.1 && avm use 0.30.1
+## Why this is different
 
-# build + test
-anchor build
-anchor test   # runs the same-slot race test + full flow
+- **One signature, ten conditional orders.** `batch_reserve` creates ten reservation PDAs in one 1,199-byte transaction, below Solana's 1,232-byte packet limit.
+- **Winner-take-all without an escrow operator.** Every reservation is stamped with the current vault epoch. Settlement requires `reservation.epoch == vault.epoch`, then increments the epoch. Any later settlement fails with `InvalidEpoch`.
+- **Real pm-AMM execution.** Prediction shots settle through a PDA-signed `swap` CPI into the live PREDICT pm-AMM devnet program. The vault receives outcome tokens and forwards them to the owner in the same instruction.
+- **Rent recovery.** Losing reservations can be closed permissionlessly, returning their SOL rent to the owner.
+- **Zero-setup judging path.** The production demo creates a browser burner, claims mUSDC from the PREDICT faucet, and requests devnet fee SOL from ShotStack's serverless faucet.
+
+The core promise is simple: **$500.00 of capital can express ten conditional trades without risking $5,000.00.**
+
+## Live deployment
+
+| Item | Value |
+| --- | --- |
+| Vercel production | https://shotstack-five.vercel.app |
+| Program | `FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS` |
+| ProgramData | `BshhjUMMTqgwrDLPyKGf12tRweRFBPXNuHJu5DizEFn3` |
+| Upgrade authority | `9YaY8NLqutg5FkBKCypWGQ3wFUhpE4F3jPqLUwBwfPxo` |
+| pm-AMM devnet program | `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` |
+| mUSDC mint | `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ` |
+| Protocol DAO | `4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph` |
+| Program artifact SHA-256 | `14870fccc43a25c8682a522a303cf329cf9ad901c3c6230faf783aa71d87f67d` |
+
+The on-chain ProgramData ELF is byte-for-byte identical to `target/deploy/conditional_vault.so`.
+
+## Product flow
+
+1. **Boot** — the browser creates a burner, claims 1,000 mUSDC and 0.06 devnet SOL, and loads six live pm-AMM markets.
+2. **Deposit once** — create a per-wallet vault and move mUSDC into its token account.
+3. **Arm up to ten shots** — one transaction creates every selected reservation in the current epoch.
+4. **Settle one winner** — a prediction shot executes a real pm-AMM swap; a perp-limit shot releases the conditional collateral. The vault epoch increments atomically.
+5. **Automatic invalidation** — every rival reservation is now stale and can never settle.
+6. **Reclaim rent** — close the dead tickets and recover their SOL rent.
+
+## Architecture
+
+```text
+owner ──deposit──► Vault PDA + mUSDC token account
+                         │
+                         ├── Reservation #1  epoch N
+                         ├── Reservation #2  epoch N
+                         ├── ...
+                         └── Reservation #10 epoch N
+
+keeper / user ──settle_predict──► vault epoch guard
+                                      ├── PDA-signed pm-AMM swap
+                                      ├── forward YES/NO tokens
+                                      └── epoch = N + 1
+
+all other reservations: epoch N < vault epoch N+1 → InvalidEpoch forever
 ```
 
-## Demo narrative
-1. User deposits $500 once.
-2. Places 10 reservations (dip levels + event bets) — **one signature**.
-3. A "1-of-10 Winner-Take-All" meter shows $500 backing 10 shots.
-4. One triggers → keeper calls `settle()` → that shot fills, the other 9 auto-cancel
-   (toast: "Shot #3 filled! Shots #1–2 & #4–10 auto-canceled.").
-5. "Reclaim Rent" returns the tiny SOL locked in the 9 dead tickets.
+Program surface:
 
-## Status
-- Anchor program + vault/reservation state machine: **written**.
-- Toolchain install blocked on this VPS (release.solana.com unreachable) → **not yet compiled**.
-- Next: install toolchain, `anchor build`, fix any compile errors, run the same-slot race test.
+- `initialize` — create the per-authority vault and vault token account.
+- `deposit(amount)` — move mUSDC into the non-custodial vault.
+- `reserve(...)` — create one reservation PDA.
+- `batch_reserve(Vec<ReservationParams>)` — create up to ten reservation PDAs in one transaction.
+- `settle(price)` — perp-limit collateral release, permissionless and epoch-guarded.
+- `settle_predict(price, min_output)` — pm-AMM `swap` CPI, permissionless and epoch-guarded.
+- `reclaim_rent` — close stale reservations and return rent.
+
+## Quick start
+
+### Frontend
+
+```sh
+cd app
+npm ci
+npm run build
+npm run dev
+```
+
+### Deterministic invariant suite
+
+```sh
+cargo test --manifest-path sim/Cargo.toml
+# 16 passed; 0 failed
+```
+
+### Live devnet verification
+
+```sh
+cd app
+npm run test:devnet:batch
+npm run test:devnet:e2e
+```
+
+Both scripts default to a funded devnet payer at
+`/root/scoutvault/.local/keys/deployer-keypair.json`. Override with
+`DEVNET_PAYER_KEYPAIR` and `DEVNET_RPC` when running elsewhere. Never commit a keypair.
+
+### Production browser E2E
+
+```sh
+cd app
+PLAYWRIGHT_PATH=/path/to/playwright \
+CHROMIUM_PATH=/path/to/chrome \
+npm run test:browser
+```
+
+The browser test covers wallet boot, vault creation, one-signature batch arming, real pm-AMM settlement, epoch bump, stale reservations, and rent reclaim.
+
+If the shared PREDICT mUSDC faucet is rate-limited, the test can use a pre-funded devnet burner without changing application code:
+
+```sh
+TEST_BURNER_SECRET=<base58-secret> npm run test:browser
+```
+
+That override is test-only. Never commit the secret or use it with mainnet funds.
+
+## Verified evidence
+
+Latest production browser run:
+
+| Step | Devnet signature |
+| --- | --- |
+| Create vault + deposit 500 mUSDC | `3jj7ohpN1PSQCZnC9NBvNGfpm5ZGPxbbVqcG2JfsdLjme7dZjqzEpho7KsPFMx1VicFrfSyx5ojfBFqxqMShkkEt` |
+| Arm 10 shots, one signature | `5GYgghLb8UEEscuWLzEpYFoTWAkfFkT5fs5KXeW4CNLbvXUyewhxLLVAwXgh9VSyVvQYbGwYZRDANhuCKNRVz3XA` |
+| Settle prediction through pm-AMM | `4EQf7jjhJ58MCB1kRPe9YsEVn3B946s6A2kutaagEx34BMvUeEU9hWzhJaYpRZrpUoYZWw59yQRDrHsik794SFJR` |
+| Reclaim 9 dead tickets | `FkjArqDav9jQ1yHB5TEX2Pb2BEaALt8f4W8VyvUh8rEZj528zJH6PKH3HRpXY9M6U1tUTt3r9EZyowW9nwpCiaT` |
+
+Packaged script run:
+
+| Step | Devnet signature |
+| --- | --- |
+| Batch reserve 10 | `mxYaS6T3sjBUUDJwywyLtokT4UmfN5N4rZh9JuFyMrgtMBt7e9FkGw7S2RtkgxSDD76aj27w4FW6quMHYowqwh5` |
+| Settle prediction | `27m2tfGY11qyWxBuR3HaVD8mss6rZRoAv5C3e5JPV4DffHtkt9kD3sSzei9kk4BkqvmnxPbLgtCc8XEhUTDVBUo5` |
+| Reclaim rent | `FoYAZDutXPSgc4eccqxutYmsbd9Qj6dMiMfk8viEkcpXz3LS9HQTcgcFJ726JvVhhHpx8FGMwuZeNW2Ughv8xox` |
+
+All signatures are devnet transactions. Replace the network selector with devnet on any Solana explorer.
+
+## Live devnet markets
+
+Six seeded pm-AMM markets with 900 mUSDC each are configured in `app/src/markets.json`:
+
+| Key | Market PDA |
+| --- | --- |
+| `sol300` | `CihYsgNaufMMcJ1BWgnwD3J4pNqjs8ugeraLCFibQED8` |
+| `btc150k` | `8q9TRYMLR748hABhTeYVDrF69Lo52TJML7obnBFgoy8C` |
+| `fedcut` | `4N8Ehgim7YYojiCHjGQsqUjPyU2h4fAVjPfwbJcWB8Wy` |
+| `eth5k` | `E5A9ZUi5bMVLQnvj8atcsBd9hDtbKZdAhnwuQKeNXv9r` |
+| `sol_etf` | `ANpnfsteRjCgKAT7e8ryyQr7hjrWXPCev2DDUnJEEwoa` |
+| `sol_eth` | `3fdMMq22NpXDb788PrRDEfkeQjnCSZj3BwgbTNU4k6c9` |
+
+## Hackathon alignment
+
+Verified against the official [Perps and Prediction Markets event page](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) on 2026-12-06:
+
+- **Theme:** perpetuals and prediction markets on Solana.
+- **Main prize:** $50,000 across six places, plus a $1,000 PREDICT pm-AMM bounty.
+- **Deadline:** Tuesday, 8 December 2026 at 4:00pm ET.
+- **Judging:** could this be a real product people will use, with a working end-to-end demo, a real reason to be on Solana, and strong execution?
+- **Eligibility:** individuals or teams; one submission per team; new projects and new features on existing projects are welcome when the submitted work was built during the hackathon.
+- **Submission:** at least one of GitHub, live demo, or video; disclose what is new when extending an existing project; open-source components are fine when disclosed.
+
+The full requirement-to-implementation mapping is in [`docs/HACKATHON_ALIGNMENT.md`](docs/HACKATHON_ALIGNMENT.md). The judge walkthrough is in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), and the submission copy is in [`SUBMISSION.md`](SUBMISSION.md).
+
+## Honest scope
+
+- Prediction shots are fully integrated with the PREDICT pm-AMM and execute a real `swap` CPI.
+- Perp-limit shots currently release conditional collateral at the trigger; they do not yet CPI into a separate perp DEX to open a leveraged position.
+- The app and faucet are devnet-only demo infrastructure. Do not reuse the faucet with mainnet keys.
+- This repository is a hackathon build, not a security-audited production protocol.
+
+## Deploy
+
+The Vercel project is `ckay/shotstack`.
+
+```sh
+cd app
+npm run build
+npx vercel --prod
+```
+
+Required Vercel environment variables:
+
+- `SOL_FAUCET_SECRET_KEY` — base58 secret for the funded devnet SOL payer, stored as a Vercel Secret.
+- `SOLANA_RPC_URL` — defaults to the public devnet RPC.
+
+The serverless faucet gates on destination balance, sends 0.06 SOL only to wallets below 0.05 SOL, and refuses to drain below its next transfer. It is deliberately devnet-only.
+
+## Repository layout
+
+```text
+programs/conditional_vault/   Anchor program
+sim/                          deterministic invariant simulator (16 tests)
+app/                          Vite + React browser app
+app/api/sol-faucet.js         Vercel serverless fee-SOL faucet
+app/scripts/                  market setup + live devnet tests
+tests/conditional_vault.ts    Anchor integration test
+docs/HACKATHON_ALIGNMENT.md   official-rules audit and requirement mapping
+```
+
+## Open-source components
+
+ShotStack uses Anchor, Solana Web3.js, SPL Token, the PREDICT pm-AMM SDK, React, Vite, and the Geist typefaces. The custom ShotStack mark, interface, vault program, batching logic, and settlement flow were built during the hackathon window.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
+
+## Links
+
+- [Official hackathon page](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
+- [PREDICT pm-AMM docs](https://predict-pm-amm.dev/)
+- [Solana Playground](https://playground.solana.com/)
+- [Live ShotStack devnet app](https://shotstack-five.vercel.app)

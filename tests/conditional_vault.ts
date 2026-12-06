@@ -16,12 +16,17 @@ describe('conditional_vault', () => {
   let vaultToken: PublicKey;
 
   const vaultSeeds = [Buffer.from('vault'), authority.toBuffer()];
-  const resSeeds = (id: bigint) => [Buffer.from('res'), vaultPda.toBuffer(), Buffer.from(id.toString().padStart(20, '0'))];
+  const u64Le = (n: bigint) => {
+    const b = Buffer.alloc(8);
+    b.writeBigUInt64LE(n);
+    return b;
+  };
+  const resSeeds = (id: bigint) => [Buffer.from('res'), vaultPda.toBuffer(), u64Le(id)];
 
   before(async () => {
     usdcMint = await createMint(provider.connection, authority, authority, authority, 6);
     vaultPda = PublicKey.findProgramAddressSync(vaultSeeds, program.programId)[0];
-    vaultToken = getAssociatedTokenAddressSync(usdcMint, vaultPda, true);
+    vaultToken = PublicKey.findProgramAddressSync([Buffer.from('vault_token'), authority.toBuffer()], program.programId)[0];
     await program.methods.initialize().accounts({ authority, usdcMint, vaultToken, tokenProgram: anchor.TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId }).rpc();
     const userToken = getAssociatedTokenAddressSync(usdcMint, authority);
     await mintTo(provider.connection, authority, usdcMint, userToken, authority, 1_000_000_000);
@@ -40,13 +45,13 @@ describe('conditional_vault', () => {
     const r2 = PublicKey.findProgramAddressSync(resSeeds(2n), program.programId)[0];
     const dest = getAssociatedTokenAddressSync(usdcMint, authority);
 
-    const settle = (res: PublicKey, id: bigint) => program.methods.settle(new anchor.BN(200))
+    const settle = (res: PublicKey) => program.methods.settle(new anchor.BN(200))
       .accounts({ vault: vaultPda, reservation: res, vaultToken, destinationToken: dest, tokenProgram: anchor.TOKEN_PROGRAM_ID }).instruction();
 
     // Fire both in the same slot.
     const results = await Promise.allSettled([
-      provider.sendAndConfirm(new anchor.web3.Transaction().add(await settle(r1, 1n))),
-      provider.sendAndConfirm(new anchor.web3.Transaction().add(await settle(r2, 2n))),
+      provider.sendAndConfirm(new anchor.web3.Transaction().add(await settle(r1))),
+      provider.sendAndConfirm(new anchor.web3.Transaction().add(await settle(r2))),
     ]);
     const ok = results.filter((r) => r.status === 'fulfilled').length;
     assert.equal(ok, 1, 'exactly one settle wins the same-slot race');

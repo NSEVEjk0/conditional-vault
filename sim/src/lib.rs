@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 pub enum Err {
     ZeroAmount,
     BadMarket,
+    BadSide,
+    WrongVenue,
     NotAuthority,
     AlreadySettled,
     InvalidEpoch,
@@ -30,8 +32,10 @@ pub struct Reservation {
     pub res_id: u64,
     pub epoch: u64,
     pub amount: u64,
-    pub market: u8,
+    pub venue: u8,
+    pub side: u8,
     pub trigger_price: u64,
+    pub target_market: u64,
     pub status: u8, // 0 open, 1 settled
 }
 
@@ -54,11 +58,26 @@ impl World {
         Ok(())
     }
 
-    pub fn reserve(&mut self, owner: u64, res_id: u64, amount: u64, market: u8, trigger: u64) -> Result<(), Err> {
+    pub fn reserve(
+        &mut self,
+        owner: u64,
+        res_id: u64,
+        amount: u64,
+        venue: u8,
+        side: u8,
+        trigger: u64,
+        target_market: u64,
+    ) -> Result<(), Err> {
         if amount == 0 {
             return Err(Err::ZeroAmount);
         }
-        if market > 1 {
+        if venue > 1 {
+            return Err(Err::BadMarket);
+        }
+        if side > 1 {
+            return Err(Err::BadSide);
+        }
+        if venue == 0 && target_market == 0 {
             return Err(Err::BadMarket);
         }
         if owner != self.vault.authority {
@@ -67,19 +86,32 @@ impl World {
         if self.res.contains_key(&res_id) {
             return Err(Err::AlreadySettled);
         }
-        self.res.insert(res_id, Reservation { owner, res_id, epoch: self.vault.epoch, amount, market, trigger_price: trigger, status: 0 });
+        self.res.insert(res_id, Reservation {
+            owner,
+            res_id,
+            epoch: self.vault.epoch,
+            amount,
+            venue,
+            side,
+            trigger_price: trigger,
+            target_market,
+            status: 0,
+        });
         Ok(())
     }
 
     /// Atomic settle. Sequential calls model same-slot serialization: the first
     /// bumps the epoch, so a second settle of any other open shot fails InvalidEpoch.
-    pub fn settle(&mut self, res_id: u64, price: u64) -> Result<(), Err> {
+    pub fn settle(&mut self, res_id: u64, price: u64, venue: u8) -> Result<(), Err> {
         let r = self.res.get(&res_id).ok_or(Err::AlreadySettled)?.clone();
         if r.status != 0 {
             return Err(Err::AlreadySettled);
         }
         if r.epoch != self.vault.epoch {
             return Err(Err::InvalidEpoch);
+        }
+        if r.venue != venue {
+            return Err(Err::WrongVenue);
         }
         if price < r.trigger_price {
             return Err(Err::TriggerNotMet);
@@ -118,23 +150,25 @@ mod tests {
     #[test]
     fn reserve_requires_authority() {
         let mut w = funded();
-        assert_eq!(w.reserve(2, 1, 100, 0, 0), Err(Err::NotAuthority));
+        assert_eq!(w.reserve(2, 1, 100, 0, 0, 0, 1), Err(Err::NotAuthority));
     }
 
     #[test]
     fn reserve_zero_and_bad_market_rejected() {
         let mut w = funded();
-        assert_eq!(w.reserve(1, 1, 0, 0, 0), Err(Err::ZeroAmount));
-        assert_eq!(w.reserve(1, 1, 100, 2, 0), Err(Err::BadMarket));
+        assert_eq!(w.reserve(1, 1, 0, 0, 0, 0, 1), Err(Err::ZeroAmount));
+        assert_eq!(w.reserve(1, 1, 100, 2, 0, 0, 1), Err(Err::BadMarket));
+        assert_eq!(w.reserve(1, 1, 100, 0, 2, 0, 1), Err(Err::BadSide));
+        assert_eq!(w.reserve(1, 1, 100, 0, 0, 0, 0), Err(Err::BadMarket));
     }
 
     #[test]
     fn same_slot_race_exactly_one_winner() {
         let mut w = funded();
-        w.reserve(1, 1, 500, 0, 100).unwrap();
-        w.reserve(1, 2, 500, 1, 100).unwrap();
-        let a = w.settle(1, 200);
-        let b = w.settle(2, 200);
+        w.reserve(1, 1, 500, 0, 1, 100, 7).unwrap();
+        w.reserve(1, 2, 500, 1, 0, 100, 0).unwrap();
+        let a = w.settle(1, 200, 0);
+        let b = w.settle(2, 200, 1);
         assert_eq!(a, Ok(()));
         assert_eq!(b, Err(Err::InvalidEpoch));
         assert_eq!(w.vault.epoch, 1);
@@ -144,43 +178,43 @@ mod tests {
     #[test]
     fn double_settle_same_shot_rejected() {
         let mut w = funded();
-        w.reserve(1, 1, 500, 0, 100).unwrap();
-        w.settle(1, 200).unwrap();
-        assert_eq!(w.settle(1, 200), Err(Err::AlreadySettled));
+        w.reserve(1, 1, 500, 0, 1, 100, 7).unwrap();
+        w.settle(1, 200, 0).unwrap();
+        assert_eq!(w.settle(1, 200, 0), Err(Err::AlreadySettled));
     }
 
     #[test]
     fn trigger_not_met_blocks_settle() {
         let mut w = funded();
-        w.reserve(1, 1, 500, 0, 100).unwrap();
-        assert_eq!(w.settle(1, 99), Err(Err::TriggerNotMet));
+        w.reserve(1, 1, 500, 0, 1, 100, 7).unwrap();
+        assert_eq!(w.settle(1, 99, 0), Err(Err::TriggerNotMet));
         assert_eq!(w.vault.epoch, 0);
     }
 
     #[test]
     fn settle_unknown_shot_rejected() {
         let mut w = funded();
-        assert_eq!(w.settle(99, 999), Err(Err::AlreadySettled));
+        assert_eq!(w.settle(99, 999, 0), Err(Err::AlreadySettled));
     }
 
     #[test]
     fn cannot_overspend_vault() {
         let mut w = World::new(1);
         w.deposit(100).unwrap();
-        w.reserve(1, 1, 500, 0, 0).unwrap(); // reserve more than balance
-        assert_eq!(w.settle(1, 0), Err(Err::InsufficientFunds));
+        w.reserve(1, 1, 500, 0, 1, 0, 7).unwrap(); // reserve more than balance
+        assert_eq!(w.settle(1, 0, 0), Err(Err::InsufficientFunds));
     }
 
     #[test]
     fn one_winner_invalidates_the_rest_at_scale() {
         let mut w = funded();
         for id in 1..=10 {
-            w.reserve(1, id, 500, (id % 2) as u8, 50).unwrap();
+            w.reserve(1, id, 500, (id % 2) as u8, 1, 50, 7).unwrap();
         }
-        w.settle(3, 100).unwrap();
+        w.settle(3, 100, 1).unwrap();
         for id in 1..=10 {
             if id != 3 {
-                assert_eq!(w.settle(id, 100), Err(Err::InvalidEpoch));
+                assert_eq!(w.settle(id, 100, (id % 2) as u8), Err(Err::InvalidEpoch));
             }
         }
         assert_eq!(w.vault.epoch, 1);
@@ -192,9 +226,9 @@ mod tests {
         // settle() marks (does not close) the winner, so its account is also
         // stale (epoch < vault.epoch) and reclaimed alongside the open losers.
         let mut w = funded();
-        w.reserve(1, 1, 500, 0, 0).unwrap();
-        w.reserve(1, 2, 500, 0, 0).unwrap();
-        w.settle(1, 0).unwrap();
+        w.reserve(1, 1, 500, 0, 1, 0, 7).unwrap();
+        w.reserve(1, 2, 500, 0, 0, 0, 7).unwrap();
+        w.settle(1, 0, 0).unwrap();
         assert_eq!(w.reclaim_rent(1), 2); // both shots are stale after the epoch bump
     }
 
@@ -203,8 +237,8 @@ mod tests {
         let mut w = World::new(1);
         w.deposit(1000).unwrap();
         for id in 1..=5 {
-            w.reserve(1, id, 100, 0, 0).unwrap();
-            w.settle(id, 0).unwrap(); // each wins in its own slot
+            w.reserve(1, id, 100, 0, 1, 0, 7).unwrap();
+            w.settle(id, 0, 0).unwrap(); // each wins in its own slot
         }
         assert_eq!(w.vault.epoch, 5);
         assert_eq!(w.vault.balance, 500);
@@ -214,10 +248,10 @@ mod tests {
     fn deterministic() {
         let run = || {
             let mut w = funded();
-            w.reserve(1, 1, 500, 0, 100).unwrap();
-            w.reserve(1, 2, 500, 0, 100).unwrap();
-            let _ = w.settle(1, 200);
-            let _ = w.settle(2, 200);
+            w.reserve(1, 1, 500, 0, 1, 100, 7).unwrap();
+            w.reserve(1, 2, 500, 0, 0, 100, 7).unwrap();
+            let _ = w.settle(1, 200, 0);
+            let _ = w.settle(2, 200, 0);
             (w.vault.epoch, w.vault.balance)
         };
         assert_eq!(run(), run());
@@ -228,11 +262,11 @@ mod tests {
         let mut w = World::new(1);
         w.deposit(300).unwrap();
         for id in 1..=8 {
-            let _ = w.reserve(1, id, 300, 0, 0);
+            let _ = w.reserve(1, id, 300, 0, 1, 0, 7);
         }
         let mut settled = 0u64;
         for id in 1..=8 {
-            if w.settle(id, 0).is_ok() {
+            if w.settle(id, 0, 0).is_ok() {
                 settled += 300;
             }
         }
@@ -249,13 +283,13 @@ mod tests {
     #[test]
     fn reservations_are_stamped_with_current_epoch() {
         let mut w = funded();
-        w.reserve(1, 1, 500, 0, 0).unwrap();
-        w.settle(1, 0).unwrap(); // epoch -> 1
+        w.reserve(1, 1, 500, 0, 1, 0, 7).unwrap();
+        w.settle(1, 0, 0).unwrap(); // epoch -> 1
         // A new reservation after a win is stamped epoch 1 and can settle.
         w.deposit(500).unwrap();
-        w.reserve(1, 2, 500, 0, 0).unwrap();
+        w.reserve(1, 2, 500, 0, 1, 0, 7).unwrap();
         assert_eq!(w.res.get(&2).unwrap().epoch, 1);
-        assert_eq!(w.settle(2, 0), Ok(()));
+        assert_eq!(w.settle(2, 0, 0), Ok(()));
         assert_eq!(w.vault.epoch, 2);
     }
 
@@ -265,10 +299,10 @@ mod tests {
         let mut b = World::new(2);
         a.deposit(500).unwrap();
         b.deposit(500).unwrap();
-        a.reserve(1, 1, 500, 0, 0).unwrap();
-        b.reserve(2, 1, 500, 0, 0).unwrap();
-        a.settle(1, 0).unwrap();
-        b.settle(1, 0).unwrap();
+        a.reserve(1, 1, 500, 0, 1, 0, 7).unwrap();
+        b.reserve(2, 1, 500, 0, 1, 0, 7).unwrap();
+        a.settle(1, 0, 0).unwrap();
+        b.settle(1, 0, 0).unwrap();
         assert_eq!(a.vault.epoch, 1);
         assert_eq!(b.vault.epoch, 1); // independent vaults, independent epochs
     }
