@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
-declare_id!("EcSGEGKiVe5zMYtknYEwsW1uWMFwBUwzNscp99QqZxjR");
+declare_id!("4XX1hG3PH9MpbjArJkqTeha1RDznqDU6p6sXzztswQSH");
 
 /// One vault per authority. A single deposit backs many conditional reservations;
 /// `epoch` is bumped by the first `settle` to win, which invalidates every other
@@ -116,12 +116,18 @@ pub mod conditional_vault {
 
     /// Reclaim rent: close stale shots (epoch < vault.epoch) and return lamports
     /// to the owner. Pass the stale reservation accounts as remaining accounts.
-    pub fn reclaim_rent<'info>(ctx: Context<'_, '_, '_, 'info, Reclaim<'info>>) -> Result<()> {
+    pub fn reclaim_rent<'a, 'b, 'c, 'info>(ctx: Context<'a, 'b, 'c, 'info, Reclaim<'info>>) -> Result<()> {
         let v = &ctx.accounts.vault;
+        let program_id = ctx.program_id;
+        let owner = ctx.accounts.owner.key();
         let mut reclaimed = 0u64;
         for acc in ctx.remaining_accounts.iter() {
-            let r = Account::<Reservation>::try_from(acc)?;
-            if r.epoch < v.epoch && r.owner == ctx.accounts.owner.key() {
+            if acc.owner != program_id {
+                continue;
+            }
+            let mut data: &[u8] = &acc.data.borrow();
+            let r = Reservation::try_deserialize(&mut data)?;
+            if r.epoch < v.epoch && r.owner == owner {
                 reclaimed += 1;
             }
         }
@@ -195,6 +201,17 @@ pub struct Reclaim<'info> {
     pub owner: Signer<'info>,
     #[account(seeds = [b"vault", owner.key().as_ref()], bump = vault.bump)]
     pub vault: Account<'info, Vault>,
+}
+
+#[derive(Accounts)]
+pub struct Deposit<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(mut)]
+    pub user_token: Account<'info, TokenAccount>,
+    #[account(mut)]
+    pub vault_token: Account<'info, TokenAccount>,
+    pub token_program: Program<'info, Token>,
 }
 
 #[event]
