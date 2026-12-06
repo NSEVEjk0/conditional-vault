@@ -1,12 +1,12 @@
 [toolchain]
-anchor_version = "1.0.2"
+anchor_version = "latest"
 
 [features]
 resolution = true
 skip-lint = false
 
 [programs.devnet]
-conditional_vault = "4Tx7SerWYAtCM8f3EjUGJoQW4r15dDAomcxi6khsPSip"
+conditional_vault = "EcSGEGKiVe5zMYtknYEwsW1uWMFwBUwzNscp99QqZxjR"
 
 [provider]
 cluster = "devnet"
