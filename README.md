@@ -129,6 +129,8 @@ Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on d
 
 | Step | Devnet signature |
 | --- | --- |
+| Create vault + deposit 33 mUSDC | `2CSWvJMQj1CpNwLf2SRAJUa9fHTPkoPbheFd9naWjXKX9La7tWkYC4ksxrjgY5nqcPGo8cdVLwe3eCKduJ2vnqqo` |
+| Arm 10 shots, one signature | `4u6uYc6b6bLdwTz2X1BZM2wAW3jo9H14YB7FoRcRBaRm1dHjajx7AZfzuBBAfK6L8PjNgthfYQUMivuBdWidm5a1` |
 | Settle prediction through pm-AMM (epoch 0 → 1) | `4L2XFhcBdB7kwvFUx2sZq2haowk4xaQN1CBgtxLX9qKNzfxPQ8LrdWDk1AD5N9c69BRAN3GvctN8P531no2Qc8j8` |
 | Reclaim 10 stale tickets | `5vxRNyNcsh88UTaiBaRRGrfLaxeC4v51xDhU5T6R5GabZiqL3bD6xwVSaTZLMN3JhAdtBkPxK1Qtfq5rhDRcL19D` |
 
