@@ -10,6 +10,17 @@ use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
 declare_id!("CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr");
 
+/// ShotStack Perps — the mUSDC reference perp venue our vault CPIs into.
+pub const PERPS_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
+    29, 238, 93, 33, 248, 248, 31, 34, 108, 117, 211, 79, 105, 163, 143, 116, 39, 248, 211, 96, 93,
+    71, 170, 62, 44, 137, 34, 134, 91, 106, 248, 32,
+]);
+/// Instruction discriminators (sha256("global:<name>")[0..8]).
+const PERPS_OPEN_POSITION_DISCRIMINATOR: [u8; 8] = [135, 128, 47, 77, 15, 152, 240, 49];
+const PERPS_CLOSE_POSITION_DISCRIMINATOR: [u8; 8] = [123, 134, 81, 0, 49, 68, 98, 98];
+/// Fixed 5x leverage for conditional perp shots.
+const PERPS_LEVERAGE_BPS: u64 = 50_000;
+
 /// PREDICT pm-AMM on Solana devnet/mainnet.
 pub const PM_AMM_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
     230, 11, 216, 166, 97, 199, 123, 207, 167, 171, 211, 156, 233, 61, 237, 53, 57, 36, 9, 216,
@@ -199,40 +210,144 @@ pub mod conditional_vault {
         Ok(())
     }
 
-    /// Permissionless settlement for a perp-limit shot. The reserved mUSDC is
-    /// released to the owner's wallet at the trigger. The first settle bumps
-    /// `vault.epoch`, atomically invalidating every other open shot.
+    /// Permissionless settlement for a perp-limit shot. The vault PDA CPI-opens
+    /// a real leveraged position on ShotStack Perps with the reserved mUSDC as
+    /// margin. The first settle bumps `vault.epoch`, atomically invalidating
+    /// every other open shot.
     pub fn settle(ctx: Context<Settle>, price: u64) -> Result<()> {
-        let v = &mut ctx.accounts.vault;
-        let r = &ctx.accounts.reservation;
-        require!(r.status == 0, ErrorCode::AlreadySettled);
-        require!(r.epoch == v.epoch, ErrorCode::InvalidEpoch);
-        require!(r.venue == 1, ErrorCode::WrongVenue);
-        require!(price >= r.trigger_price, ErrorCode::TriggerNotMet);
+        let (authority, bump, res_id, amount, side) = {
+            let v = &ctx.accounts.vault;
+            let r = &ctx.accounts.reservation;
+            require!(r.status == 0, ErrorCode::AlreadySettled);
+            require!(r.epoch == v.epoch, ErrorCode::InvalidEpoch);
+            require!(r.venue == 1, ErrorCode::WrongVenue);
+            require!(price >= r.trigger_price, ErrorCode::TriggerNotMet);
+            (v.authority, v.bump, r.res_id, r.amount, r.side)
+        };
 
-        let vault_seeds = &[b"vault".as_ref(), v.authority.as_ref(), &[v.bump]];
-        let signer = &[&vault_seeds[..]];
-        let cpi = CpiContext::new_with_signer(
-            ctx.accounts.token_program.to_account_info(),
-            Transfer {
-                from: ctx.accounts.vault_token.to_account_info(),
-                to: ctx.accounts.destination_token.to_account_info(),
-                authority: v.to_account_info(),
-            },
-            signer,
+        require_keys_eq!(
+            *ctx.accounts.perps_market.to_account_info().owner,
+            PERPS_PROGRAM_ID,
+            ErrorCode::WrongPerpsMarket
         );
-        token::transfer(cpi, r.amount)?;
 
-        let (res_id, amount, venue, side) = (r.res_id, r.amount, r.venue, r.side);
+        let mut data = Vec::with_capacity(33);
+        data.extend_from_slice(&PERPS_OPEN_POSITION_DISCRIMINATOR);
+        data.extend_from_slice(&res_id.to_le_bytes());
+        data.extend_from_slice(&amount.to_le_bytes());
+        data.extend_from_slice(&PERPS_LEVERAGE_BPS.to_le_bytes());
+        data.push(side);
+        data.extend_from_slice(&price.to_le_bytes());
+
+        let ix = Instruction {
+            program_id: PERPS_PROGRAM_ID,
+            accounts: vec![
+                AccountMeta::new(ctx.accounts.perps_market.key(), false),
+                AccountMeta::new(ctx.accounts.perps_market_vault.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.vault.key(), true),
+                AccountMeta::new(ctx.accounts.vault_token.key(), false),
+                AccountMeta::new(ctx.accounts.perps_position.key(), false),
+                AccountMeta::new(ctx.accounts.payer.key(), true),
+                AccountMeta::new_readonly(ctx.accounts.owner_authority.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.token_program.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.system_program.key(), false),
+            ],
+            data,
+        };
+
+        let vault_seeds = &[b"vault".as_ref(), authority.as_ref(), &[bump]];
+        let signer = &[&vault_seeds[..]];
+        invoke_signed(
+            &ix,
+            &[
+                ctx.accounts.perps_market.to_account_info(),
+                ctx.accounts.perps_market_vault.to_account_info(),
+                ctx.accounts.vault.to_account_info(),
+                ctx.accounts.vault_token.to_account_info(),
+                ctx.accounts.perps_position.to_account_info(),
+                ctx.accounts.payer.to_account_info(),
+                ctx.accounts.owner_authority.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                ctx.accounts.system_program.to_account_info(),
+                ctx.accounts.perps_program.to_account_info(),
+            ],
+            signer,
+        )?;
+
+        let v = &mut ctx.accounts.vault;
         v.epoch += 1;
         ctx.accounts.reservation.status = 1;
         emit!(ShotSettled {
             res_id,
             amount,
-            venue,
+            venue: 1,
             side,
             epoch: v.epoch,
         });
+        Ok(())
+    }
+
+    /// Close a perp position opened by `settle` and forward the payout to the
+    /// reservation owner. Permissionless: anyone can close on the owner's behalf.
+    pub fn close_perp(ctx: Context<ClosePerp>, exit_price: u64) -> Result<()> {
+        let (authority, bump, res_id) = {
+            let v = &ctx.accounts.vault;
+            let r = &ctx.accounts.reservation;
+            require!(r.status == 1, ErrorCode::NotSettled);
+            require!(r.venue == 1, ErrorCode::WrongVenue);
+            (v.authority, v.bump, r.res_id)
+        };
+
+        let mut data = Vec::with_capacity(16);
+        data.extend_from_slice(&PERPS_CLOSE_POSITION_DISCRIMINATOR);
+        data.extend_from_slice(&exit_price.to_le_bytes());
+
+        let ix = Instruction {
+            program_id: PERPS_PROGRAM_ID,
+            accounts: vec![
+                AccountMeta::new(ctx.accounts.perps_market.key(), false),
+                AccountMeta::new(ctx.accounts.perps_market_vault.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.vault.key(), true),
+                AccountMeta::new(ctx.accounts.perps_position.key(), false),
+                AccountMeta::new(ctx.accounts.vault_token.key(), false),
+                AccountMeta::new_readonly(ctx.accounts.token_program.key(), false),
+            ],
+            data,
+        };
+
+        let before = ctx.accounts.vault_token.amount;
+        let vault_seeds = &[b"vault".as_ref(), authority.as_ref(), &[bump]];
+        let signer = &[&vault_seeds[..]];
+        invoke_signed(
+            &ix,
+            &[
+                ctx.accounts.perps_market.to_account_info(),
+                ctx.accounts.perps_market_vault.to_account_info(),
+                ctx.accounts.vault.to_account_info(),
+                ctx.accounts.perps_position.to_account_info(),
+                ctx.accounts.vault_token.to_account_info(),
+                ctx.accounts.token_program.to_account_info(),
+                ctx.accounts.perps_program.to_account_info(),
+            ],
+            signer,
+        )?;
+
+        ctx.accounts.vault_token.reload()?;
+        let payout = ctx.accounts.vault_token.amount.saturating_sub(before);
+        if payout > 0 {
+            let cpi = CpiContext::new_with_signer(
+                ctx.accounts.token_program.to_account_info(),
+                Transfer {
+                    from: ctx.accounts.vault_token.to_account_info(),
+                    to: ctx.accounts.owner_token.to_account_info(),
+                    authority: ctx.accounts.vault.to_account_info(),
+                },
+                signer,
+            );
+            token::transfer(cpi, payout)?;
+        }
+
+        emit!(PerpClosed { res_id, payout });
         Ok(())
     }
 
@@ -459,8 +574,49 @@ pub struct Settle<'info> {
     pub reservation: Account<'info, Reservation>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
     pub vault_token: Account<'info, TokenAccount>,
+    /// CHECK: ShotStack Perps program; address-constrained.
+    #[account(address = PERPS_PROGRAM_ID)]
+    pub perps_program: UncheckedAccount<'info>,
+    /// CHECK: validated by the perps program (market PDA + its vault).
+    #[account(mut)]
+    pub perps_market: UncheckedAccount<'info>,
+    /// CHECK: validated by the perps program (`address = market.vault`).
+    #[account(mut)]
+    pub perps_market_vault: UncheckedAccount<'info>,
+    /// CHECK: position PDA created by the perps program.
+    #[account(mut)]
+    pub perps_position: UncheckedAccount<'info>,
+    /// CHECK: the human vault owner recorded on the position.
+    #[account(address = vault.authority)]
+    pub owner_authority: UncheckedAccount<'info>,
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ClosePerp<'info> {
+    #[account(seeds = [b"vault", vault.authority.as_ref()], bump = vault.bump)]
+    pub vault: Account<'info, Vault>,
+    #[account(seeds = [b"res", vault.key().as_ref(), &reservation.res_id.to_le_bytes()], bump = reservation.bump, has_one = vault)]
+    pub reservation: Account<'info, Reservation>,
+    /// CHECK: ShotStack Perps program; address-constrained.
+    #[account(address = PERPS_PROGRAM_ID)]
+    pub perps_program: UncheckedAccount<'info>,
+    /// CHECK: validated by the perps program.
+    #[account(mut)]
+    pub perps_market: UncheckedAccount<'info>,
+    /// CHECK: validated by the perps program.
+    #[account(mut)]
+    pub perps_market_vault: UncheckedAccount<'info>,
+    /// CHECK: position PDA closed by the perps program.
+    #[account(mut)]
+    pub perps_position: UncheckedAccount<'info>,
+    #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
+    pub vault_token: Account<'info, TokenAccount>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = reservation.owner)]
-    pub destination_token: Account<'info, TokenAccount>,
+    pub owner_token: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
 }
 
@@ -534,6 +690,12 @@ pub struct RentReclaimed {
     pub count: u64,
 }
 
+#[event]
+pub struct PerpClosed {
+    pub res_id: u64,
+    pub payout: u64,
+}
+
 #[error_code]
 pub enum ErrorCode {
     #[msg("amount must be positive")]
@@ -568,4 +730,8 @@ pub enum ErrorCode {
     WrongReservation,
     #[msg("reservation already exists")]
     ReservationExists,
+    #[msg("perps market does not match the ShotStack Perps deployment")]
+    WrongPerpsMarket,
+    #[msg("reservation has not settled yet")]
+    NotSettled,
 }

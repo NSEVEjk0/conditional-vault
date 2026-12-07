@@ -318,7 +318,7 @@ export default function App() {
         sig = await sendTx(
           keypair,
           [settleIx(vaultState, reservation, keypair.publicKey, BigInt(shot.trigger))],
-          { computeUnits: 400_000 },
+          { computeUnits: 600_000 },
         );
       }
       setShotSignatures((prev) => ({ ...prev, [shot.id]: sig }));
@@ -327,7 +327,7 @@ export default function App() {
         `Shot #${shot.id} filled`,
         shot.kind === 'predict'
           ? `${shot.name} executed on pm-AMM. ${others} other shots auto-canceled atomically.`
-          : `${shot.name} released ${usd(Number(reservation.amount) / 1_000_000)} to your wallet. ${others} other shots auto-canceled atomically.`,
+          : `${shot.name}: 5× ${shot.side === 1 ? 'long' : 'short'} opened on ShotStack Perps with ${usd(Number(reservation.amount) / 1_000_000)} margin. ${others} other shots auto-canceled atomically.`,
         sig,
         'good',
       );
@@ -804,9 +804,9 @@ export default function App() {
               <li><b>03 · First trigger wins.</b><span>The vault bumps its epoch; every rival reservation becomes permanently stale.</span></li>
               <li><b>04 · Reclaim rent.</b><span>Close the dead tickets and recover their SOL rent.</span></li>
             </ol>
-            <p className="how-note">Prediction shots execute a real pm-AMM swap; perp-limit shots settle by conditional collateral release — the same atomic epoch guard protects both.</p>
+            <p className="how-note">Prediction shots execute a real pm-AMM swap; perp-limit shots CPI-open a 5× position on ShotStack Perps. An always-on keeper fires eligible triggers permissionlessly — the same atomic epoch guard protects both.</p>
             <div className="tech-row">
-              <span>Anchor 0.29</span><span>pm-AMM CPI</span><span>SPL token</span><span>Devnet</span>
+              <span>Anchor 0.29</span><span>pm-AMM CPI</span><span>Perps CPI</span><span>Permissionless keeper</span><span>Devnet</span>
             </div>
           </div>
         </section>

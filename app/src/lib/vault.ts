@@ -10,10 +10,13 @@ import {
 import {
   DISC,
   MAX_BATCH,
+  PERPS_PROGRAM_ID,
   PM_AMM_PROGRAM_ID,
   PROGRAM_ID,
   PROTOCOL_DAO,
   USDC_MINT,
+  perpsMarketPda,
+  perpsMarketVaultPda,
 } from './constants';
 import { connection, userUsdcAta, withRpcRetry } from './wallet';
 import type { ShotTemplate } from './shots';
@@ -168,22 +171,62 @@ export function batchReserveIx(
   });
 }
 
+export function perpsPositionPda(vault: PublicKey, resId: bigint): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from('position'), vault.toBuffer(), u64(resId)],
+    PERPS_PROGRAM_ID,
+  )[0];
+}
+
 export function settleIx(
   vault: VaultState,
   reservation: ReservationState,
   authority: PublicKey,
   price: bigint,
 ): TransactionInstruction {
+  const vaultKey = new PublicKey(vault.address);
+  const mint = new PublicKey(vault.usdcMint);
   return ix(
     'settle',
     [
-      meta(new PublicKey(vault.address), false, true),
+      meta(vaultKey, false, true),
       meta(new PublicKey(reservation.address), false, true),
+      meta(new PublicKey(vault.vaultToken), false, true),
+      meta(PERPS_PROGRAM_ID, false, false),
+      meta(perpsMarketPda(mint), false, true),
+      meta(perpsMarketVaultPda(mint), false, true),
+      meta(perpsPositionPda(vaultKey, BigInt(reservation.resId)), false, true),
+      meta(authority, false, false),
+      meta(authority, true, true),
+      meta(TOKEN_PROGRAM_ID, false, false),
+      meta(SystemProgram.programId, false, false),
+    ],
+    u64(price),
+  );
+}
+
+export function closePerpIx(
+  vault: VaultState,
+  reservation: ReservationState,
+  authority: PublicKey,
+  exitPrice: bigint,
+): TransactionInstruction {
+  const vaultKey = new PublicKey(vault.address);
+  const mint = new PublicKey(vault.usdcMint);
+  return ix(
+    'closePerp',
+    [
+      meta(vaultKey, false, false),
+      meta(new PublicKey(reservation.address), false, false),
+      meta(PERPS_PROGRAM_ID, false, false),
+      meta(perpsMarketPda(mint), false, true),
+      meta(perpsMarketVaultPda(mint), false, true),
+      meta(perpsPositionPda(vaultKey, BigInt(reservation.resId)), false, true),
       meta(new PublicKey(vault.vaultToken), false, true),
       meta(userUsdcAta(authority), false, true),
       meta(TOKEN_PROGRAM_ID, false, false),
     ],
-    u64(price),
+    u64(exitPrice),
   );
 }
 

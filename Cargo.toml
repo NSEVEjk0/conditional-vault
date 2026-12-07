@@ -1,5 +1,5 @@
 [workspace]
-members = ["programs/conditional_vault"]
+members = ["programs/conditional_vault", "programs/shotstack_perps"]
 resolver = "2"
 
 [profile.release]

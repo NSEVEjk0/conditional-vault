@@ -30,10 +30,14 @@ The core promise is simple: **$500.00 of capital can express ten conditional tra
 | Program | `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` |
 | ProgramData | `eNJHokcbDu75BDYHBYvQEy6XDtjde5aAZfU6upHrW3N` |
 | Upgrade authority | `9YaY8NLqutg5FkBKCypWGQ3wFUhpE4F3jPqLUwBwfPxo` |
+| ShotStack Perps program | `31qdjiZnybULTWxgkNHiR5MT3KSQ695FUdtMAfpWGiuD` |
+| Perps market (mUSDC) | `fgkwW6DvzuE2w4KZ8yUd9LZxnXr5R4J4CgRWSxrZx3v` |
+| Keeper | `keeper/keeper.mjs` — permissionless, always-on |
 | pm-AMM devnet program | `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` |
 | mUSDC mint | `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ` |
 | Protocol DAO | `4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph` |
-| Program artifact SHA-256 | `438e230b02f643a924604a1ef746d2210aced463f201f098291d3fa4dd0b4734` |
+| Program artifact SHA-256 | `710bb4cf90457c30e7023451922898c5de7e849e819a09e2e266f740a0100984` |
+| Perps artifact SHA-256 | `de86e86de5d7d47687bce65328ba9a74d5d762dd75666223528bf40905f45a6a` |
 
 The on-chain ProgramData ELF is byte-for-byte identical to `target/deploy/conditional_vault.so` (an SBPF v3 build, zero-padded to the 500 KB max length so the program can grow without redeploying).
 
@@ -70,8 +74,9 @@ Program surface:
 - `deposit(amount)` — move mUSDC into the non-custodial vault.
 - `reserve(...)` — create one reservation PDA.
 - `batch_reserve(Vec<ReservationParams>)` — create up to ten reservation PDAs in one transaction.
-- `settle(price)` — perp-limit collateral release, permissionless and epoch-guarded.
+- `settle(price)` — CPI-opens a real 5× position on ShotStack Perps with the reserved mUSDC; permissionless and epoch-guarded.
 - `settle_predict(price, min_output)` — pm-AMM `swap` CPI, permissionless and epoch-guarded.
+- `close_perp(exit_price)` — CPI-closes the perp position and forwards the payout to the owner.
 - `reclaim_rent` — close stale reservations and return rent.
 
 ## Quick start
@@ -92,6 +97,16 @@ cargo test --manifest-path sim/Cargo.toml
 # 16 passed; 0 failed
 ```
 
+## Keeper and automation
+
+Settlement is permissionless by design: the vault PDA signs the pm-AMM swap, so the owner never has to be online. [`keeper/keeper.mjs`](keeper/keeper.mjs) scans every open reservation on the program, decodes live pm-AMM prices, and fires `settle_predict` the moment a trigger is met. It runs continuously during judging (a `screen` session on the deployment host) and anyone can run another instance.
+
+```sh
+cd keeper
+npm ci
+KEEPER_KEYPAIR=/path/to/keypair.json node keeper.mjs
+```
+
 ## Verified evidence
 
 Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on devnet. The production browser demo created the vault, deposited mUSDC, and armed all ten shots in one signature; settlement and reclaim then executed with the fee-aware slippage bound:
@@ -102,8 +117,10 @@ Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on d
 | Arm 10 shots, one signature | `4u6uYc6b6bLdwTz2X1BZM2wAW3jo9H14YB7FoRcRBaRm1dHjajx7AZfzuBBAfK6L8PjNgthfYQUMivuBdWidm5a1` |
 | Settle prediction through pm-AMM (epoch 0 → 1) | `4L2XFhcBdB7kwvFUx2sZq2haowk4xaQN1CBgtxLX9qKNzfxPQ8LrdWDk1AD5N9c69BRAN3GvctN8P531no2Qc8j8` |
 | Reclaim 10 stale tickets | `5vxRNyNcsh88UTaiBaRRGrfLaxeC4v51xDhU5T6R5GabZiqL3bD6xwVSaTZLMN3JhAdtBkPxK1Qtfq5rhDRcL19D` |
+| Open a real 5× perp position with the vault's mUSDC (`fgkwW6…`, entry 200) | `3CMG9S2ZznuVGR6GxCg1ajvdRvVfGnKhvkc1Kn5N8Cb4rjTeiE1fSSQvWcBdjoxr24QFM9D1twZ5ThPDqc9ZDU3f` |
+| Keeper settles a prediction with no owner online (trigger 1%, live 99.31%) | `4JADFzkVD9yj8v9Ea8UVLfUUu7cWG3U39qNuRdRYwQUiCvKSmvzyc5sDc2pkjhrupvF6ctSeVfG6V5LGKpSLmSmb` |
 
-After settlement the vault token account was empty, the winning wallet held the pm-AMM outcome tokens, and every rival reservation was closed.
+After settlement the vault token account was empty, the winning wallet held the pm-AMM outcome tokens, and every rival reservation was closed. A controlled-mint run additionally closed a 5× long at 140 and paid **692.31 tokens** back to the owner (`4cRs8P6sxuh3zETy8UZxgtYWUP1AYaDsvLHVC3t63GtYinQgmeKwsVkLMZpt1PQfXqdPMUZnofxwDz6om7DzWsXY`).
 
 All signatures are devnet transactions. Replace the network selector with devnet on any Solana explorer.
 
@@ -136,7 +153,8 @@ The submission copy is in [`SUBMISSION.md`](SUBMISSION.md), and the rendered 2:0
 ## Honest scope
 
 - Prediction shots are fully integrated with the PREDICT pm-AMM and execute a real `swap` CPI.
-- Perp-limit shots currently release conditional collateral at the trigger; they do not yet CPI into a separate perp DEX to open a leveraged position.
+- Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this submission. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on our reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
+- The keeper is permissionless and runs continuously during judging. Anyone can run `keeper/keeper.mjs`; no owner signature is needed to settle.
 - The app and faucet are devnet-only demo infrastructure. Do not reuse the faucet with mainnet keys.
 - This repository is a hackathon build, not a security-audited production protocol.
 
@@ -178,10 +196,12 @@ The serverless faucet gates on destination balance, sends 0.06 SOL only to walle
 ## Repository layout
 
 ```text
-programs/conditional_vault/   Anchor program
+programs/conditional_vault/   the ShotStack vault + clearing program
+programs/shotstack_perps/     mUSDC reference perp venue (leverage CPI target)
 sim/                          deterministic invariant simulator (16 tests)
 app/                          Vite + React browser app
 app/api/                      serverless faucet endpoints
+keeper/                       permissionless settlement keeper
 ```
 
 ## Open-source components

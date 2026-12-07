@@ -62,7 +62,8 @@ The user can then reclaim the SOL rent locked in the losing reservation accounts
 ## Honest limitations
 
 - Prediction shots are fully integrated with the pm-AMM.
-- Perp-limit shots release conditional collateral at the trigger but do not yet CPI into a separate perp DEX to open a leveraged position.
+- Perp-limit shots CPI-open a real 5× position on ShotStack Perps, a minimal mUSDC venue built for this submission (Drift/Zeta devnet cannot accept PREDICT mUSDC as collateral; the CPI boundary is the same one a third-party adapter would use).
+- Settlement is permissionless: an always-on keeper (`keeper/keeper.mjs`) settles eligible shots with no owner signature, and anyone can run it.
 - Devnet only; the faucet and browser burner are demo infrastructure and have not been production-audited.
 
 ## Judge demo
