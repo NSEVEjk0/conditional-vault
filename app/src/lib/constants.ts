@@ -1,7 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 
 export const RPC_URL = import.meta.env.VITE_RPC_URL || 'https://devnet.rpcpool.com';
-export const PROGRAM_ID = new PublicKey('FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS');
+export const PROGRAM_ID = new PublicKey('CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr');
 export const PM_AMM_PROGRAM_ID = new PublicKey('GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y');
 export const USDC_MINT = new PublicKey('3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ');
 export const PROTOCOL_DAO = new PublicKey('4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph');

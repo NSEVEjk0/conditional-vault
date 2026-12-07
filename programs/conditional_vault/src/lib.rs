@@ -8,7 +8,7 @@ use anchor_lang::solana_program::{
 };
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
-declare_id!("FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS");
+declare_id!("CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr");
 
 /// PREDICT pm-AMM on Solana devnet/mainnet.
 pub const PM_AMM_PROGRAM_ID: Pubkey = Pubkey::new_from_array([

@@ -6,7 +6,7 @@
 
 - **Live devnet app:** https://shotstack-five.vercel.app
 - **GitHub:** https://github.com/NSEVEjk0/conditional-vault
-- **Program:** `FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS`
+- **Program:** `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr`
 - **ProgramData:** `BshhjUMMTqgwrDLPyKGf12tRweRFBPXNuHJu5DizEFn3`
 - **Upgrade authority:** `9YaY8NLqutg5FkBKCypWGQ3wFUhpE4F3jPqLUwBwfPxo`
 - **Official event:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
