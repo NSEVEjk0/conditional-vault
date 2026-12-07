@@ -912,7 +912,7 @@ export default function App() {
         <div className="footer-links">
           <a href={SOLSCAN.account(PROGRAM_ID.toBase58())} target="_blank" rel="noreferrer">Vault program</a>
           <a href={SOLSCAN.account(PM_AMM_PROGRAM_ID.toBase58())} target="_blank" rel="noreferrer">pm-AMM</a>
-          <a href="https://github.com/NSEVEjk0/conditional-vault" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/NSEVEjk0/shotstack" target="_blank" rel="noreferrer">GitHub</a>
         </div>
       </footer>
 

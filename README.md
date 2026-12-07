@@ -7,7 +7,7 @@ ShotStack is a non-custodial conditional-capital vault for **Solana perps and pr
 The user signs once. There is no operator, no split collateral, and no race that can spend the bankroll twice.
 
 **Live devnet app:** https://shotstack-five.vercel.app  
-**Public repo:** https://github.com/NSEVEjk0/conditional-vault  
+**Public repo:** https://github.com/NSEVEjk0/shotstack  
 **Program:** `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr`  
 **Network:** Solana devnet  
 **Hackathon:** Solana Perps and Prediction Markets Hackathon

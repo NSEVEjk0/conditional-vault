@@ -5,7 +5,7 @@
 ## Submission links
 
 - **Live devnet app:** https://shotstack-five.vercel.app
-- **GitHub:** https://github.com/NSEVEjk0/conditional-vault
+- **GitHub:** https://github.com/NSEVEjk0/shotstack
 - **Program:** `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr`
 - **ProgramData:** `BshhjUMMTqgwrDLPyKGf12tRweRFBPXNuHJu5DizEFn3`
 - **Upgrade authority:** `9YaY8NLqutg5FkBKCypWGQ3wFUhpE4F3jPqLUwBwfPxo`
