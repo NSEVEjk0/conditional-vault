@@ -5,7 +5,7 @@ import {
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
-import { PmAmmClient, estimateSwapOutput, i80f48ToNumber, priceFromReserves } from '@pm-amm/sdk';
+import { PmAmmClient, SWAP_FEE_BPS, estimateSwapOutput, i80f48ToNumber, priceFromReserves } from '@pm-amm/sdk';
 import {
   DISC,
   PM_AMM_PROGRAM_ID,
@@ -371,7 +371,10 @@ export default function App() {
     // pm-AMM math, reserves, and swap amounts are all raw 6-decimal units.
     const quote = estimateSwapOutput(live.reserveYes, live.reserveNo, live.lEff, Number(reservation.amount), side);
     if (!Number.isFinite(quote.output) || quote.output <= 0) return 0n;
-    return BigInt(Math.max(0, Math.floor(quote.output * 0.98)));
+    // The SDK quote is gross: pm-AMM deducts SWAP_FEE_BPS (2%) from swap output.
+    // Keep a further 2% buffer for any drift between the quote and execution.
+    const net = quote.output * (1 - SWAP_FEE_BPS / 10_000) * 0.98;
+    return BigInt(Math.max(0, Math.floor(net)));
   }
 
   async function handleReclaim() {

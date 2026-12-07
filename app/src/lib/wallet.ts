@@ -11,6 +11,9 @@ import bs58 from 'bs58';
 import { FAUCET_URL, RPC_URL, SOL_FAUCET_URL, USDC_MINT } from './constants';
 
 const STORAGE_KEY = 'shotstack-burner-v1';
+// The serverless proxy shares one egress IP, which the PREDICT faucet can
+// rate-limit; the browser-side fallback uses the judge's own IP (CORS: *).
+const PREDICT_FAUCET_DIRECT = 'https://pm-amm-devnet.vercel.app/api/faucet';
 export const connection = new Connection(RPC_URL, 'confirmed');
 
 // Retry a flaky public-RPC call on 429/rate-limit with backoff.
@@ -89,34 +92,42 @@ export async function ensureFunded(owner: PublicKey): Promise<{ balances: Balanc
   if (!needsUsdc && !needsSol) return { balances };
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const post = async (url: string, network: string) => {
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ wallet: owner.toBase58() }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          lastErr = new Error(body.error || `${network} faucet returned ${res.status}`);
-          if (res.status === 429 || res.status >= 500) { await sleep(900 * (attempt + 1)); continue; }
-          throw lastErr;
+  const post = async (url: string, network: string, fallbackUrl?: string) => {
+    const attempt = async (target: string) => {
+      let lastErr: unknown = null;
+      for (let i = 0; i < 3; i++) {
+        try {
+          const res = await fetch(target, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ wallet: owner.toBase58() }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            lastErr = new Error(body.error || `${network} faucet returned ${res.status}`);
+            if (res.status === 429 || res.status >= 500) { await sleep(900 * (i + 1)); continue; }
+            throw lastErr;
+          }
+          if (body.signature) await waitForConfirmation(body.signature);
+          return body as { signature?: string };
+        } catch (e) {
+          lastErr = e;
+          await sleep(900 * (i + 1));
         }
-        if (body.signature) await waitForConfirmation(body.signature);
-        return body as { signature?: string };
-      } catch (e) {
-        lastErr = e;
-        await sleep(900 * (attempt + 1));
       }
+      throw lastErr instanceof Error ? lastErr : new Error(`${network} faucet unavailable`);
+    };
+    try {
+      return await attempt(url);
+    } catch (e) {
+      if (!fallbackUrl) throw e;
+      return attempt(fallbackUrl);
     }
-    throw lastErr instanceof Error ? lastErr : new Error(`${network} faucet unavailable`);
   };
 
   // Tolerate one faucet failing — the app still boots and retries in the UI.
   const settled = await Promise.allSettled([
-    needsUsdc ? post(FAUCET_URL, 'mUSDC') : Promise.resolve(null),
+    needsUsdc ? post(FAUCET_URL, 'mUSDC', PREDICT_FAUCET_DIRECT) : Promise.resolve(null),
     needsSol ? post(SOL_FAUCET_URL, 'SOL') : Promise.resolve(null),
   ]);
   const usdcFaucet = settled[0].status === 'fulfilled' ? settled[0].value : null;
