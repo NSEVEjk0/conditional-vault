@@ -240,3 +240,4 @@ MIT. See [`LICENSE`](LICENSE).
 - [PREDICT pm-AMM docs](https://predict-pm-amm.dev/)
 - [Solana Playground](https://playground.solana.com/)
 - [Live ShotStack devnet app](https://shotstack-five.vercel.app)
+- [ShotStack Studio — voiceover-to-film renderer](https://shotstack-studio.vercel.app)
