@@ -148,7 +148,7 @@ Verified against the official [Perps and Prediction Markets event page](https://
 - **Eligibility:** individuals or teams; one submission per team; new projects and new features on existing projects are welcome when the submitted work was built during the hackathon.
 - **Submission:** at least one of GitHub, live demo, or video; disclose what is new when extending an existing project; open-source components are fine when disclosed.
 
-The submission copy is in [`SUBMISSION.md`](SUBMISSION.md), and the rendered 2:06 demo film is available at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app).
+The submission copy is in [`SUBMISSION.md`](SUBMISSION.md). Both videos are rendered and downloadable at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app): the 2:06 pitch film and the 1:20 technical walkthrough (architecture, batch reserve, epoch invalidation, both CPI paths, and the keeper).
 
 ## Honest scope
 
