@@ -68,4 +68,4 @@ The user can then reclaim the SOL rent locked in the losing reservation accounts
 
 ## Judge demo
 
-Two films are rendered and downloadable at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app): the 2:06 pitch film (`ShotStack-Demo.mp4`) and the 1:20 technical walkthrough (`ShotStack-Technical.mp4`) covering architecture, batch reserve, epoch invalidation, the pm-AMM and perps CPI paths, and the permissionless keeper.
+Two films are rendered and downloadable at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app): the 2:06 pitch film (`ShotStack-Demo.mp4`) and the 1:11 technical walkthrough (`ShotStack-Technical.mp4`) covering architecture, batch reserve, epoch invalidation, the pm-AMM and perps CPI paths, and the permissionless keeper.
