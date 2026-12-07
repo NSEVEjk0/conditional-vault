@@ -28,14 +28,14 @@ The core promise is simple: **$500.00 of capital can express ten conditional tra
 | --- | --- |
 | Vercel production | https://shotstack-five.vercel.app |
 | Program | `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` |
-| ProgramData | `BshhjUMMTqgwrDLPyKGf12tRweRFBPXNuHJu5DizEFn3` |
+| ProgramData | `eNJHokcbDu75BDYHBYvQEy6XDtjde5aAZfU6upHrW3N` |
 | Upgrade authority | `9YaY8NLqutg5FkBKCypWGQ3wFUhpE4F3jPqLUwBwfPxo` |
 | pm-AMM devnet program | `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` |
 | mUSDC mint | `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ` |
 | Protocol DAO | `4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph` |
-| Program artifact SHA-256 | `14870fccc43a25c8682a522a303cf329cf9ad901c3c6230faf783aa71d87f67d` |
+| Program artifact SHA-256 | `438e230b02f643a924604a1ef746d2210aced463f201f098291d3fa4dd0b4734` |
 
-The on-chain ProgramData ELF is byte-for-byte identical to `target/deploy/conditional_vault.so`.
+The on-chain ProgramData ELF is byte-for-byte identical to `target/deploy/conditional_vault.so` (an SBPF v3 build, zero-padded to the 500 KB max length so the program can grow without redeploying).
 
 ## Product flow
 
@@ -178,6 +178,24 @@ The full requirement-to-implementation mapping is in [`docs/HACKATHON_ALIGNMENT.
 - This repository is a hackathon build, not a security-audited production protocol.
 
 ## Deploy
+
+### Program (devnet)
+
+Devnet's Agave 4.5 runtime only accepts SBPF v3 deployments, so use the Agave 4.4+ toolchain and target v3:
+
+```sh
+cargo-build-sbf --arch v3   # platform-tools v1.57; writes target/deploy/conditional_vault.so
+
+solana program deploy target/deploy/conditional_vault.so \
+  --program-id <program-keypair.json> \
+  --keypair <upgrade-authority.json> \
+  --url https://devnet.rpcpool.com \
+  --max-len 500000
+```
+
+The 500 KB max length leaves headroom for upgrades: an upgradeable programdata account cannot grow in place, so deploying a larger ELF over a smaller program fails with `invalid account data`.
+
+### App
 
 The Vercel project is `ckay/shotstack`.
 
