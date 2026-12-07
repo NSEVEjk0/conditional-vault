@@ -83,10 +83,14 @@ export default function App() {
   const [toast, setToast] = useState<Toast>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [shotSignatures, setShotSignatures] = useState<Record<number, string>>({});
+  const [autoTrigger, setAutoTrigger] = useState(false);
   const [markets, setMarkets] = useState<Record<string, MarketLive>>({});
   const [walletOpen, setWalletOpen] = useState(false);
   const [importValue, setImportValue] = useState('');
   const booted = useRef(false);
+  const autoSettled = useRef<Set<number>>(new Set());
+  const settleRef = useRef<((sh: ShotTemplate) => Promise<void>) | null>(null);
+  const liveRef = useRef<{ autoTrigger: boolean; vaultState: VaultState | null; reservations: Record<number, ReservationState | null>; keypair: Keypair | null }>({ autoTrigger: false, vaultState: null, reservations: {}, keypair: null });
   const activityId = useRef(1);
 
   const pmClient = useMemo(
@@ -191,8 +195,30 @@ export default function App() {
     };
   }, [keypair, loadMarkets, refreshBalances, refreshVault]);
 
+  // Keeper: when enabled, auto-settles the first live prediction shot that clears its trigger.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const { autoTrigger: on, vaultState: vs, reservations: res, keypair: kp } = liveRef.current;
+      if (!on || !vs || !kp) return;
+      const id = Object.keys(res)
+        .map(Number)
+        .find((rid) => {
+          const r = res[rid];
+          const shot = SHOTS.find((sh) => sh.id === rid);
+          return Boolean(r) && r!.status === 0 && r!.epoch === vs.epoch && shot?.kind === 'predict' && !autoSettled.current.has(rid);
+        });
+      if (id === undefined) return;
+      const shot = SHOTS.find((sh) => sh.id === id);
+      if (!shot) return;
+      autoSettled.current.add(id);
+      void settleRef.current?.(shot);
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const vaultState = vault?.vault ?? null;
   const reservations = vault?.reservations ?? {};
+  liveRef.current = { autoTrigger, vaultState, reservations, keypair };
   const vaultBalance = vault?.vaultBalance ?? 0n;
   const bankroll = Number(vaultBalance) / 1_000_000;
   const reservationAmounts = Object.values(reservations)
@@ -313,6 +339,8 @@ export default function App() {
       setBusy(null);
     }
   }
+
+  settleRef.current = handleSettle;
 
   async function ensureOutcomeAccounts(kp: Keypair, v: VaultState, market: MarketSeed) {
     const yesMint = new PublicKey(market.yesMint);
@@ -618,6 +646,25 @@ export default function App() {
         </section>
 
 
+        <section className="section story-section" aria-label="What ShotStack is">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">WHAT IT IS</span>
+              <h2>One deposit becomes ten conditional trades.</h2>
+            </div>
+          </div>
+          <div className="story-grid">
+            <div className="story-card">
+              <span className="eyebrow">DESCRIPTION</span>
+              <p>ShotStack is a non-custodial conditional-capital vault for Solana perps and prediction markets. Put one mUSDC deposit behind up to ten conditional orders — perp-limit triggers and pm-AMM event bets — and let the first trigger settle atomically. The vault epoch advances and every rival reservation is invalidated in the same transaction.</p>
+            </div>
+            <div className="story-card story-problem">
+              <span className="eyebrow">THE PROBLEM</span>
+              <p>Conditional orders lock capital in isolation. A trader with $500 can place one $500 order or split it into ten $50 orders — either way the money is trapped per position, and across venues nothing guarantees only one condition fires. ShotStack keeps the capital in one vault and enforces strict mutual exclusion on-chain, so $500 can express ten simultaneous conditions without risking ten times the capital.</p>
+            </div>
+          </div>
+        </section>
+
         <section className="meter-section" aria-label="Winner-take-all execution visualizer">
           <div className="meter-head">
             <div>
@@ -700,6 +747,10 @@ export default function App() {
               <small>One Solana transaction. One signature. Every reservation is epoch-locked to this collateral.</small>
             </div>
             <div className="arm-actions">
+              <label className="keeper-toggle">
+                <input type="checkbox" checked={autoTrigger} onChange={(e) => setAutoTrigger(e.target.checked)} />
+                <span>Keeper {autoTrigger ? 'watching' : 'off'}</span>
+              </label>
               {vaultState && bankroll === 0 && staleShots.length > 0 && (
                 <button className="ghost-button" onClick={handleReclaim} disabled={!!busy}>Reclaim first</button>
               )}
@@ -784,6 +835,31 @@ export default function App() {
                 <span className="position-us">{r[2]}</span>
               </div>
             ))}
+          </div>
+        </section>
+
+        <section className="section markets-section" aria-label="Live pm-AMM markets">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">LIVE MARKETS · pm-AMM</span>
+              <h2>Six prediction markets. One primitive.</h2>
+            </div>
+            <div className="section-side">{MARKET_SEEDS.length} markets live on devnet</div>
+          </div>
+          <div className="markets-grid">
+            {MARKET_SEEDS.map((m) => {
+              const live = markets[m.key];
+              return (
+                <article className="market-card" key={m.key}>
+                  <div className="market-top"><span className="market-key">{m.key}</span></div>
+                  <b>{m.name}</b>
+                  <div className="market-odds">
+                    <span>YES</span>
+                    <strong>{live ? `${Math.round(live.yesProbability)}%` : '—'}</strong>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

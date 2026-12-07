@@ -5,8 +5,8 @@ type LogoMarkProps = {
 };
 
 /**
- * ShotStack mark — three stacked planes converging into one emerald winner.
- * Monochrome-until-the-winner, so the "one of many settles" reading survives at 16px.
+ * ShotStack mark — three stacked planes converging into one lime winner.
+ * Ink planes on paper, acid-lime for the single settling shot.
  */
 export function LogoMark({ size = 28, className = '', title }: LogoMarkProps) {
   return (
@@ -20,15 +20,10 @@ export function LogoMark({ size = 28, className = '', title }: LogoMarkProps) {
       width={size}
       xmlns="http://www.w3.org/2000/svg"
     >
-      <defs>
-        <linearGradient id="ss-winning" x1="4" y1="20" x2="28" y2="29" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#38f2bb" />
-          <stop offset="1" stopColor="#0fbf8b" />
-        </linearGradient>
-      </defs>
-      <polygon points="16,2.5 29.5,9.5 16,16.5 2.5,9.5" fill="#1a1a22" stroke="#33333f" strokeWidth="1" />
-      <polygon points="16,9 29.5,16 16,23 2.5,16" fill="#14141b" stroke="#2c2c37" strokeWidth="1" />
-      <polygon points="16,15.5 29.5,22.5 16,29.5 2.5,22.5" fill="url(#ss-winning)" />
+      <polygon points="16,2.5 29.5,9.5 16,16.5 2.5,9.5" fill="#e9e2d2" stroke="#b9b09a" strokeWidth="1" />
+      <polygon points="16,9 29.5,16 16,23 2.5,16" fill="#d8d0be" stroke="#a99f88" strokeWidth="1" />
+      <polygon points="16,15.5 29.5,22.5 16,29.5 2.5,22.5" fill="#141100" />
+      <polygon points="16,18.4 22.6,21.9 16,25.4 9.4,21.9" fill="#c8fa00" />
     </svg>
   );
 }
