@@ -12,7 +12,7 @@ const {
 
 const RPC = process.env.DEVNET_RPC || 'https://devnet.rpcpool.com';
 const FAUCET = 'https://pm-amm-devnet.vercel.app/api/faucet';
-const PROGRAM_ID = new PublicKey('FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS');
+const PROGRAM_ID = new PublicKey('CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr');
 const PM_AMM = new PublicKey('GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y');
 const USDC = new PublicKey('3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ');
 const DAO = new PublicKey('4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph');

@@ -9,7 +9,7 @@ const { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } = require('@solana/spl
 
 const RPC = process.env.DEVNET_RPC || 'https://devnet.rpcpool.com';
 const FAUCET = 'https://pm-amm-devnet.vercel.app/api/faucet';
-const PROGRAM_ID = new PublicKey('FmLBu9AS15LbovvYosFnZvByHyn25cjsMfgAx2aRbPUS');
+const PROGRAM_ID = new PublicKey('CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr');
 const USDC = new PublicKey('3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ');
 const PAYER_PATH = process.env.DEVNET_PAYER_KEYPAIR || '/root/scoutvault/.local/keys/deployer-keypair.json';
 const MARKETS_PATH = process.env.MARKETS_FILE || path.resolve(__dirname, '../src/markets.json');
