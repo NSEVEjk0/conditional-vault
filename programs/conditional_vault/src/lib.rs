@@ -467,19 +467,19 @@ pub struct Settle<'info> {
 #[derive(Accounts)]
 pub struct SettlePredict<'info> {
     #[account(mut, seeds = [b"vault", vault.authority.as_ref()], bump = vault.bump)]
-    pub vault: Account<'info, Vault>,
+    pub vault: Box<Account<'info, Vault>>,
     #[account(mut, seeds = [b"res", vault.key().as_ref(), &reservation.res_id.to_le_bytes()], bump = reservation.bump, has_one = vault)]
-    pub reservation: Account<'info, Reservation>,
+    pub reservation: Box<Account<'info, Reservation>>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = vault)]
-    pub vault_token: Account<'info, TokenAccount>,
+    pub vault_token: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = yes_mint, token::authority = vault)]
-    pub vault_yes: Account<'info, TokenAccount>,
+    pub vault_yes: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = no_mint, token::authority = vault)]
-    pub vault_no: Account<'info, TokenAccount>,
+    pub vault_no: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = yes_mint, token::authority = reservation.owner)]
-    pub owner_yes: Account<'info, TokenAccount>,
+    pub owner_yes: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = no_mint, token::authority = reservation.owner)]
-    pub owner_no: Account<'info, TokenAccount>,
+    pub owner_no: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = reservation.target_market)]
     pub pm_amm_market: AccountInfo<'info>,
     #[account(address = vault.usdc_mint)]

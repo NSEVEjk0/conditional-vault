@@ -1,0 +1,23 @@
+name: build-program
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build sbpf-v0 .so
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work backpackapp/build:v0.29.0 \
+            bash -lc "cargo build-sbf --offline --manifest-path programs/conditional_vault/Cargo.toml || cargo build-sbf --manifest-path programs/conditional_vault/Cargo.toml"
+      - name: Verify eBPF
+        run: |
+          file target/deploy/conditional_vault.so || true
+          readelf -h target/deploy/conditional_vault.so | grep Machine || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-so
+          path: target/deploy/conditional_vault.so
+          if-no-files-found: error
