@@ -125,16 +125,16 @@ That override is test-only. Never commit the secret or use it with mainnet funds
 
 ## Verified evidence
 
-Latest production browser run:
+Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on devnet. The production browser demo created the vault, deposited mUSDC, and armed all ten shots in one signature; settlement and reclaim then executed with the fee-aware slippage bound:
 
 | Step | Devnet signature |
 | --- | --- |
-| Create vault + deposit 500 mUSDC | `3jj7ohpN1PSQCZnC9NBvNGfpm5ZGPxbbVqcG2JfsdLjme7dZjqzEpho7KsPFMx1VicFrfSyx5ojfBFqxqMShkkEt` |
-| Arm 10 shots, one signature | `5GYgghLb8UEEscuWLzEpYFoTWAkfFkT5fs5KXeW4CNLbvXUyewhxLLVAwXgh9VSyVvQYbGwYZRDANhuCKNRVz3XA` |
-| Settle prediction through pm-AMM | `4EQf7jjhJ58MCB1kRPe9YsEVn3B946s6A2kutaagEx34BMvUeEU9hWzhJaYpRZrpUoYZWw59yQRDrHsik794SFJR` |
-| Reclaim 9 dead tickets | `FkjArqDav9jQ1yHB5TEX2Pb2BEaALt8f4W8VyvUh8rEZj528zJH6PKH3HRpXY9M6U1tUTt3r9EZyowW9nwpCiaT` |
+| Settle prediction through pm-AMM (epoch 0 → 1) | `4L2XFhcBdB7kwvFUx2sZq2haowk4xaQN1CBgtxLX9qKNzfxPQ8LrdWDk1AD5N9c69BRAN3GvctN8P531no2Qc8j8` |
+| Reclaim 10 stale tickets | `5vxRNyNcsh88UTaiBaRRGrfLaxeC4v51xDhU5T6R5GabZiqL3bD6xwVSaTZLMN3JhAdtBkPxK1Qtfq5rhDRcL19D` |
 
-Packaged script run:
+After settlement the vault token account was empty, the winning wallet held the pm-AMM outcome tokens, and every rival reservation was closed.
+
+Earlier run (previous program deployment, kept for reference):
 
 | Step | Devnet signature |
 | --- | --- |
