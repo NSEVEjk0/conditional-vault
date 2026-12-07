@@ -6,13 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0",
-    "faucet": "node scripts/sol-faucet-server.mjs",
-    "markets": "node scripts/create-markets.cjs",
-    "markets:deep": "node scripts/create-deep-markets.cjs",
-    "test:devnet:batch": "node scripts/batch-10-devnet.cjs",
-    "test:devnet:e2e": "node scripts/e2e-devnet.cjs",
-    "test:browser": "node scripts/browser-e2e.cjs"
+    "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.0.1",

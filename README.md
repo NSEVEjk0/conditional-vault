@@ -92,37 +92,6 @@ cargo test --manifest-path sim/Cargo.toml
 # 16 passed; 0 failed
 ```
 
-### Live devnet verification
-
-```sh
-cd app
-npm run test:devnet:batch
-npm run test:devnet:e2e
-```
-
-Both scripts default to a funded devnet payer at
-`/root/scoutvault/.local/keys/deployer-keypair.json`. Override with
-`DEVNET_PAYER_KEYPAIR` and `DEVNET_RPC` when running elsewhere. Never commit a keypair.
-
-### Production browser E2E
-
-```sh
-cd app
-PLAYWRIGHT_PATH=/path/to/playwright \
-CHROMIUM_PATH=/path/to/chrome \
-npm run test:browser
-```
-
-The browser test covers wallet boot, vault creation, one-signature batch arming, real pm-AMM settlement, epoch bump, stale reservations, and rent reclaim.
-
-If the shared PREDICT mUSDC faucet is rate-limited, the test can use a pre-funded devnet burner without changing application code:
-
-```sh
-TEST_BURNER_SECRET=<base58-secret> npm run test:browser
-```
-
-That override is test-only. Never commit the secret or use it with mainnet funds.
-
 ## Verified evidence
 
 Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on devnet. The production browser demo created the vault, deposited mUSDC, and armed all ten shots in one signature; settlement and reclaim then executed with the fee-aware slippage bound:
@@ -135,14 +104,6 @@ Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on d
 | Reclaim 10 stale tickets | `5vxRNyNcsh88UTaiBaRRGrfLaxeC4v51xDhU5T6R5GabZiqL3bD6xwVSaTZLMN3JhAdtBkPxK1Qtfq5rhDRcL19D` |
 
 After settlement the vault token account was empty, the winning wallet held the pm-AMM outcome tokens, and every rival reservation was closed.
-
-Earlier run (previous program deployment, kept for reference):
-
-| Step | Devnet signature |
-| --- | --- |
-| Batch reserve 10 | `mxYaS6T3sjBUUDJwywyLtokT4UmfN5N4rZh9JuFyMrgtMBt7e9FkGw7S2RtkgxSDD76aj27w4FW6quMHYowqwh5` |
-| Settle prediction | `27m2tfGY11qyWxBuR3HaVD8mss6rZRoAv5C3e5JPV4DffHtkt9kD3sSzei9kk4BkqvmnxPbLgtCc8XEhUTDVBUo5` |
-| Reclaim rent | `FoYAZDutXPSgc4eccqxutYmsbd9Qj6dMiMfk8viEkcpXz3LS9HQTcgcFJ726JvVhhHpx8FGMwuZeNW2Ughv8xox` |
 
 All signatures are devnet transactions. Replace the network selector with devnet on any Solana explorer.
 
@@ -170,7 +131,7 @@ Verified against the official [Perps and Prediction Markets event page](https://
 - **Eligibility:** individuals or teams; one submission per team; new projects and new features on existing projects are welcome when the submitted work was built during the hackathon.
 - **Submission:** at least one of GitHub, live demo, or video; disclose what is new when extending an existing project; open-source components are fine when disclosed.
 
-The full requirement-to-implementation mapping is in [`docs/HACKATHON_ALIGNMENT.md`](docs/HACKATHON_ALIGNMENT.md). The judge walkthrough is in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md), and the submission copy is in [`SUBMISSION.md`](SUBMISSION.md).
+The submission copy is in [`SUBMISSION.md`](SUBMISSION.md), and the rendered 2:06 demo film is available at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app).
 
 ## Honest scope
 
@@ -220,10 +181,7 @@ The serverless faucet gates on destination balance, sends 0.06 SOL only to walle
 programs/conditional_vault/   Anchor program
 sim/                          deterministic invariant simulator (16 tests)
 app/                          Vite + React browser app
-app/api/sol-faucet.js         Vercel serverless fee-SOL faucet
-app/scripts/                  market setup + live devnet tests
-tests/conditional_vault.ts    Anchor integration test
-docs/HACKATHON_ALIGNMENT.md   official-rules audit and requirement mapping
+app/api/                      serverless faucet endpoints
 ```
 
 ## Open-source components

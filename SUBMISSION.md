@@ -67,4 +67,4 @@ The user can then reclaim the SOL rent locked in the losing reservation accounts
 
 ## Judge demo
 
-See [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) for the 60-second walkthrough.
+Watch the rendered 2:06 demo film at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app) (download `ShotStack-Demo.mp4`).
