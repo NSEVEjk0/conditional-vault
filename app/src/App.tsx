@@ -418,14 +418,14 @@ export default function App() {
       let snap: any = await loadVaultSnapshot(keypair.publicKey, SHOT_IDS);
       setVault(snap);
       const depositAmt = Math.min(amount || 500, funded.balances.usdc);
-      if (!snap.vault) {
+      if (!snap?.vault) {
         if (depositAmt <= 0) throw new Error('No mUSDC yet — the faucet is replenishing.');
         const sig = await sendTx(keypair, [initializeIx(keypair.publicKey), depositIx(keypair.publicKey, BigInt(Math.round(depositAmt * 1e6)))], { computeUnits: 500_000 });
         log('Demo · vault created', `${usd(depositAmt)} deposited into a non-custodial vault.`, sig, 'good');
         snap = await loadVaultSnapshot(keypair.publicKey, SHOT_IDS);
         setVault(snap);
       }
-      const vs = snap.vault;
+      const vs = snap?.vault;
       if (!vs) throw new Error('Vault not found after deposit');
       if (snap.vaultBalance <= 0n) throw new Error('Vault is empty — deposit first.');
       const shots = SHOTS.filter((sh) => selected.includes(sh.id));
@@ -435,7 +435,7 @@ export default function App() {
       snap = await loadVaultSnapshot(keypair.publicKey, SHOT_IDS);
       setVault(snap);
       const pred = shots.find((sh) => sh.kind === 'predict');
-      if (pred && snap.reservations[pred.id]) {
+      if (pred && snap?.reservations?.[pred.id]) {
         const reservation = snap.reservations[pred.id]!;
         const market = marketByKey(pred.marketKey!);
         const live = markets[pred.marketKey!];
@@ -448,9 +448,9 @@ export default function App() {
         snap = await loadVaultSnapshot(keypair.publicKey, SHOT_IDS);
         setVault(snap);
       }
-      const stale = (Object.values(snap.reservations) as ReservationState[]).filter((r) => Boolean(r) && r.status === 0 && r.epoch < (snap.vault?.epoch ?? 0n));
+      const stale = (Object.values(snap?.reservations ?? {}) as ReservationState[]).filter((r) => Boolean(r) && r.status === 0 && r.epoch < (snap?.vault?.epoch ?? 0n));
       if (stale.length > 0) {
-        const rSig = await sendTx(keypair, [reclaimRentIx(keypair.publicKey, new PublicKey(snap.vault!.address), stale.map((r) => new PublicKey(r.address)))], { computeUnits: 500_000 });
+        const rSig = await sendTx(keypair, [reclaimRentIx(keypair.publicKey, new PublicKey(snap!.vault!.address), stale.map((r) => new PublicKey(r.address)))], { computeUnits: 500_000 });
         log('Demo · rent reclaimed', `${stale.length} dead tickets closed.`, rSig, 'good');
         snap = await loadVaultSnapshot(keypair.publicKey, SHOT_IDS);
         setVault(snap);
