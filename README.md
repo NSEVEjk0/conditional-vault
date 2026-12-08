@@ -86,7 +86,7 @@ Snapshot: **2026-12-08**, Solana devnet, program `CKarDb…Qmqr`.
 
 Conditional notional is the reserved mUSDC across settled shots; the pm-AMM figure is the actual AMM execution from the keeper settlement.
 
-These figures describe the current devnet deployment. Closed reservation accounts are removed from state, so the table is a snapshot rather than lifetime history; lifetime execution evidence follows in the signature table. Mainnet is not live.
+These figures describe the current devnet deployment. Closed reservation accounts are removed from state, so the table is a snapshot rather than lifetime history; lifetime execution evidence follows in the signature table.
 
 ## Demo
 
@@ -191,14 +191,14 @@ Six seeded pm-AMM markets with 900 mUSDC each are configured in `app/src/markets
 
 **Live:** a working devnet protocol, a real pm-AMM `swap` CPI, a real 5x perp CPI, a permissionless keeper, 16 deterministic invariant tests, and the on-chain activity above.
 
-**Not live:** mainnet, external users, liquidity, and a security audit. The devnet figures demonstrate execution.
+**Not live:** mainnet, liquidity, and a security audit.
 
 - Prediction shots are fully integrated with the PREDICT pm-AMM and execute a real `swap` CPI.
 - Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this project. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on the reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
 - The keeper is permissionless and runs continuously. Anyone can run `keeper/keeper.mjs`; no owner signature is needed to settle.
 - The app and faucet are devnet-only demo infrastructure. Do not reuse the faucet with mainnet keys.
 - This repository is a reference implementation, not a security-audited production protocol.
-- There is **no mainnet deployment and no external user base yet**. The devnet metrics above prove end-to-end execution; they are not traction. Mainnet, an audit, and real liquidity are the next milestones, not claims.
+- Mainnet deployment, liquidity, and an independent audit are the next milestones.
 
 ## Deploy
 
@@ -250,6 +250,10 @@ keeper/                       permissionless settlement keeper
 
 ShotStack uses Anchor, Solana Web3.js, SPL Token, the PREDICT pm-AMM SDK, React, Vite, and the Geist typefaces. The custom ShotStack mark, interface, vault program, batching logic, and settlement flow are part of the product.
 
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for local checks, pull request requirements, and security reporting.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
@@ -259,4 +263,7 @@ MIT. See [`LICENSE`](LICENSE).
 - [PREDICT pm-AMM docs](https://predict-pm-amm.dev/)
 - [Solana Playground](https://playground.solana.com/)
 - [Live ShotStack devnet app](https://shotstack-five.vercel.app)
-- [ShotStack Studio — voiceover-to-film renderer](https://shotstack-studio.vercel.app)
+
+---
+
+ShotStack is an independent Solana protocol and is not affiliated with any video-rendering or editing service that uses a similar name.
