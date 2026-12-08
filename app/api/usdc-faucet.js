@@ -1,6 +1,6 @@
 // Server-side proxy for the shared PREDICT mUSDC faucet.
 // The faucet caps per caller IP; proxying through Vercel's egress IP keeps
-// judges from hitting their own cap. Small per-wallet cooldown to be polite.
+// users from hitting their own cap. Small per-wallet cooldown to be polite.
 const PREDICT_FAUCET = 'https://pm-amm-devnet.vercel.app/api/faucet';
 const recent = new Map();
 

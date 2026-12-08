@@ -560,7 +560,7 @@ export default function App() {
         <div className="wallet-panel">
           <div className="wallet-panel-head">
             <div>
-              <span className="eyebrow">Judging wallet · self-custodied</span>
+              <span className="eyebrow">Connected wallet · self-custodied</span>
               <strong>{keypair ? shortKey(walletKey, 7) : '…'}</strong>
             </div>
             <button className="icon-button" onClick={() => setWalletOpen(false)}>×</button>
@@ -578,7 +578,7 @@ export default function App() {
             <input value={importValue} onChange={(e) => setImportValue(e.target.value)} placeholder="Import base58 secret" />
             <button onClick={handleImport}>Import</button>
           </div>
-          <p className="wallet-note">Devnet only. The burner is the intentional one-click judging path; import any base58 key below if you want to test an external wallet.</p>
+          <p className="wallet-note">Devnet only. The burner is the intentional one-click starter wallet; import any base58 key below if you want to test an external wallet.</p>
         </div>
       )}
 

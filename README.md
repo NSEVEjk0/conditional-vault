@@ -10,7 +10,6 @@ The user signs once. There is no operator, no split collateral, and no race that
 **Public repo:** https://github.com/NSEVEjk0/shotstack  
 **Program:** `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr`  
 **Network:** Solana devnet  
-**Hackathon:** Solana Perps and Prediction Markets Hackathon
 
 ## Why this is different
 
@@ -18,7 +17,7 @@ The user signs once. There is no operator, no split collateral, and no race that
 - **Winner-take-all without an escrow operator.** Every reservation is stamped with the current vault epoch. Settlement requires `reservation.epoch == vault.epoch`, then increments the epoch. Any later settlement fails with `InvalidEpoch`.
 - **Real pm-AMM execution.** Prediction shots settle through a PDA-signed `swap` CPI into the live PREDICT pm-AMM devnet program. The vault receives outcome tokens and forwards them to the owner in the same instruction.
 - **Rent recovery.** Losing reservations can be closed permissionlessly, returning their SOL rent to the owner.
-- **Zero-setup judging path.** The production demo creates a browser burner, claims mUSDC from the PREDICT faucet, and requests devnet fee SOL from ShotStack's serverless faucet.
+- **Zero-setup onboarding.** The live app creates a browser wallet, claims mUSDC from the PREDICT faucet, and requests devnet fee SOL from ShotStack's serverless faucet.
 
 The core promise is simple: **$500.00 of capital can express ten conditional trades without risking $5,000.00.**
 
@@ -99,7 +98,7 @@ cargo test --manifest-path sim/Cargo.toml
 
 ## Keeper and automation
 
-Settlement is permissionless by design: the vault PDA signs the pm-AMM swap, so the owner never has to be online. [`keeper/keeper.mjs`](keeper/keeper.mjs) scans every open reservation on the program, decodes live pm-AMM prices, and fires `settle_predict` the moment a trigger is met. It runs continuously during judging (a `screen` session on the deployment host) and anyone can run another instance.
+Settlement is permissionless by design: the vault PDA signs the pm-AMM swap, so the owner never has to be online. [`keeper/keeper.mjs`](keeper/keeper.mjs) scans every open reservation on the program, decodes live pm-AMM prices, and fires `settle_predict` the moment a trigger is met. It runs continuously on the deployment host and anyone can run another instance.
 
 ```sh
 cd keeper
@@ -137,26 +136,13 @@ Six seeded pm-AMM markets with 900 mUSDC each are configured in `app/src/markets
 | `sol_etf` | `ANpnfsteRjCgKAT7e8ryyQr7hjrWXPCev2DDUnJEEwoa` |
 | `sol_eth` | `3fdMMq22NpXDb788PrRDEfkeQjnCSZj3BwgbTNU4k6c9` |
 
-## Hackathon alignment
-
-Verified against the official [Perps and Prediction Markets event page](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) on 2026-12-06:
-
-- **Theme:** perpetuals and prediction markets on Solana.
-- **Main prize:** $50,000 across six places, plus a $1,000 PREDICT pm-AMM bounty.
-- **Deadline:** Tuesday, 8 December 2026 at 4:00pm ET.
-- **Judging:** could this be a real product people will use, with a working end-to-end demo, a real reason to be on Solana, and strong execution?
-- **Eligibility:** individuals or teams; one submission per team; new projects and new features on existing projects are welcome when the submitted work was built during the hackathon.
-- **Submission:** at least one of GitHub, live demo, or video; disclose what is new when extending an existing project; open-source components are fine when disclosed.
-
-The submission copy is in [`SUBMISSION.md`](SUBMISSION.md). Both videos are rendered and downloadable at [shotstack-studio.vercel.app](https://shotstack-studio.vercel.app): the 2:06 pitch film and the 1:11 technical walkthrough (architecture, batch reserve, epoch invalidation, both CPI paths, and the keeper).
-
 ## Honest scope
 
 - Prediction shots are fully integrated with the PREDICT pm-AMM and execute a real `swap` CPI.
-- Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this submission. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on our reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
-- The keeper is permissionless and runs continuously during judging. Anyone can run `keeper/keeper.mjs`; no owner signature is needed to settle.
+- Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this project. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on our reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
+- The keeper is permissionless and runs continuously. Anyone can run `keeper/keeper.mjs`; no owner signature is needed to settle.
 - The app and faucet are devnet-only demo infrastructure. Do not reuse the faucet with mainnet keys.
-- This repository is a hackathon build, not a security-audited production protocol.
+- This repository is a reference implementation, not a security-audited production protocol.
 
 ## Deploy
 
@@ -206,7 +192,7 @@ keeper/                       permissionless settlement keeper
 
 ## Open-source components
 
-ShotStack uses Anchor, Solana Web3.js, SPL Token, the PREDICT pm-AMM SDK, React, Vite, and the Geist typefaces. The custom ShotStack mark, interface, vault program, batching logic, and settlement flow were built during the hackathon window.
+ShotStack uses Anchor, Solana Web3.js, SPL Token, the PREDICT pm-AMM SDK, React, Vite, and the Geist typefaces. The custom ShotStack mark, interface, vault program, batching logic, and settlement flow are part of the product.
 
 ## License
 
@@ -214,7 +200,6 @@ MIT. See [`LICENSE`](LICENSE).
 
 ## Links
 
-- [Official hackathon page](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
 - [PREDICT pm-AMM docs](https://predict-pm-amm.dev/)
 - [Solana Playground](https://playground.solana.com/)
 - [Live ShotStack devnet app](https://shotstack-five.vercel.app)

@@ -12,7 +12,7 @@ import { FAUCET_URL, RPC_URL, SOL_FAUCET_URL, USDC_MINT } from './constants';
 
 const STORAGE_KEY = 'shotstack-burner-v1';
 // The serverless proxy shares one egress IP, which the PREDICT faucet can
-// rate-limit; the browser-side fallback uses the judge's own IP (CORS: *).
+// rate-limit; the browser-side fallback uses the user's own IP (CORS: *).
 const PREDICT_FAUCET_DIRECT = 'https://pm-amm-devnet.vercel.app/api/faucet';
 export const connection = new Connection(RPC_URL, 'confirmed');
 
