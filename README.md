@@ -21,6 +21,18 @@ The user signs once. There is no operator, no split collateral, and no race that
 
 The core promise is simple: **$500.00 of capital can express ten conditional trades without risking $5,000.00.**
 
+## Why pm-AMM
+
+The conditional layer is only useful if the winning shot has somewhere to execute instantly, at a price, without a counterparty. That is the pm-AMM's job.
+
+- **Order book:** each conditional shot would need a resting order and locked maker capital; ten shots means ten idle orders. The user is back to paying for optionality up front.
+- **LMSR:** a subsidized market maker carries inventory risk for the operator, and its price can be moved without real flow. It also does not pay LPs a swap fee.
+- **Constant-product AMM:** workable for binary tokens, but capital-heavy at the tails and exposed to the same adverse selection as any CPMM.
+- **Parimutuel:** pools have no continuous price, so there is nothing to trigger against. A limit-style shot cannot be expressed.
+- **pm-AMM:** an AMM purpose-built for outcome tokens. It quotes a continuous probability, pays its LPs a fee, and executes a swap immediately. ShotStack only sends the **one shot that triggered** to the pm-AMM. The AMM sees real demand at the moment of the trigger, not ten idle orders.
+
+That is the structural reason the pm-AMM is the right venue for the prediction leg, not a convenient integration.
+
 ## Live deployment
 
 | Item | Value |
@@ -48,6 +60,39 @@ The on-chain ProgramData ELF is byte-for-byte identical to `target/deploy/condit
 4. **Settle one winner** — a prediction shot executes a real pm-AMM swap; a perp-limit shot releases the conditional collateral. The vault epoch increments atomically.
 5. **Automatic invalidation** — every rival reservation is now stale and can never settle.
 6. **Reclaim rent** — close the dead tickets and recover their SOL rent.
+
+## Devnet activity
+
+Current devnet program state. Reproduce it with:
+
+```sh
+cd keeper && npm run metrics
+```
+
+Snapshot: **2026-12-08**, Solana devnet, program `CKarDb…Qmqr`.
+
+| Metric | Value |
+| --- | --- |
+| Vaults | 3 |
+| Unique wallets across vaults, reservations, positions | 6 |
+| Epoch advances (settlements) | 5 |
+| Conditional reservations | 4 current accounts, 4 settled |
+| Settled by venue | 1 pm-AMM prediction, 3 perp |
+| Conditional notional settled | 1,040 mUSDC |
+| pm-AMM swap observed | 20 mUSDC in, ~0.4 mUSDC fee at the protocol's 2% swap fee (keeper settlement `4JADFz…`) |
+| Perp positions | 3 (2 open, 1 closed) |
+| Perp collateral | 1,020 mUSDC at 5x |
+| Recent program transactions (capped at 1,000) | 23 vault, 11 perps |
+
+Conditional notional is the reserved mUSDC across settled shots; the pm-AMM figure is the actual AMM execution from the keeper settlement.
+
+These figures describe the current devnet deployment. Closed reservation accounts are removed from state, so the table is a snapshot rather than lifetime history; lifetime execution evidence follows in the signature table. Mainnet is not live.
+
+## Demo
+
+The live devnet app is the reference demo. It creates a burner wallet in-browser, funds it with mUSDC and fee SOL, and loads six pm-AMM markets. From there, the flow is: deposit once, arm up to ten conditional shots in one signature, and let the first trigger settle through the pm-AMM. The vault epoch advances, every rival reservation fails with `InvalidEpoch`, and rent is reclaimable. A perp-limit shot opens a real 5x position and closes back to the owner.
+
+The product demonstrates one deposit expressing ten conditional intents, with the first trigger settling atomically and invalidating every competing reservation without double-spending the bankroll.
 
 ## Architecture
 
@@ -106,6 +151,12 @@ npm ci
 KEEPER_KEYPAIR=/path/to/keypair.json node keeper.mjs
 ```
 
+Current devnet state, including vaults, reservations, settlements and positions:
+
+```sh
+cd keeper && npm run metrics
+```
+
 ## Verified evidence
 
 Program `CKarDbXtbs71oJT9PqzwjwPCbGLjfxGdtwKwjw8fQmqr` exercised end-to-end on devnet. The production browser demo created the vault, deposited mUSDC, and armed all ten shots in one signature; settlement and reclaim then executed with the fee-aware slippage bound:
@@ -136,13 +187,18 @@ Six seeded pm-AMM markets with 900 mUSDC each are configured in `app/src/markets
 | `sol_etf` | `ANpnfsteRjCgKAT7e8ryyQr7hjrWXPCev2DDUnJEEwoa` |
 | `sol_eth` | `3fdMMq22NpXDb788PrRDEfkeQjnCSZj3BwgbTNU4k6c9` |
 
-## Honest scope
+## Deployment status
+
+**Live:** a working devnet protocol, a real pm-AMM `swap` CPI, a real 5x perp CPI, a permissionless keeper, 16 deterministic invariant tests, and the on-chain activity above.
+
+**Not live:** mainnet, external users, liquidity, and a security audit. The devnet figures demonstrate execution.
 
 - Prediction shots are fully integrated with the PREDICT pm-AMM and execute a real `swap` CPI.
-- Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this project. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on our reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
+- Perp-limit shots CPI-open a real 5× position on **ShotStack Perps**, a minimal mUSDC-collateral venue built for this project. Drift, Zeta and Jupiter Perps cannot accept PREDICT's devnet mUSDC as collateral, so the position is opened on the reference venue through the same cross-program boundary a third-party adapter would use. The venue handles collateral, leverage, entry price, and close payouts on-chain.
 - The keeper is permissionless and runs continuously. Anyone can run `keeper/keeper.mjs`; no owner signature is needed to settle.
 - The app and faucet are devnet-only demo infrastructure. Do not reuse the faucet with mainnet keys.
 - This repository is a reference implementation, not a security-audited production protocol.
+- There is **no mainnet deployment and no external user base yet**. The devnet metrics above prove end-to-end execution; they are not traction. Mainnet, an audit, and real liquidity are the next milestones, not claims.
 
 ## Deploy
 
@@ -177,7 +233,7 @@ Required Vercel environment variables:
 - `SOL_FAUCET_SECRET_KEY` — base58 secret for the funded devnet SOL payer, stored as a Vercel Secret.
 - `SOLANA_RPC_URL` — defaults to the public devnet RPC.
 
-The serverless faucet gates on destination balance, sends 0.06 SOL only to wallets below 0.05 SOL, and refuses to drain below its next transfer. It is deliberately devnet-only.
+The serverless faucet gates on destination balance, sends 0.06 SOL only to wallets below 0.05 SOL, and refuses to drain below its next transfer. It is devnet-only by design.
 
 ## Repository layout
 

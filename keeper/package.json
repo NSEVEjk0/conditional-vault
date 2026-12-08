@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Permissionless ShotStack settlement keeper",
   "scripts": {
-    "start": "node keeper.mjs"
+    "start": "node keeper.mjs",
+    "metrics": "node metrics.mjs"
   },
   "dependencies": {
     "@pm-amm/sdk": "0.2.0",
